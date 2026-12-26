@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrderStatus {
+  NEW
+  PREPARING
+  DELIVERED
+}
+
+model AdminUser {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Branch {
+  id           String          @id @default(uuid())
+  name         String
+  username     String          @unique
+  passwordHash String
+  isActive     Boolean         @default(true)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  orders       SupplyOrder[]
+  cashflows    DailyCashflow[]
+}
+
+model Category {
+  id        String    @id @default(uuid())
+  slug      String    @unique
+  nameAr    String
+  nameRu    String
+  nameEn    String
+  icon      String    @default("📦")
+  sortOrder Int       @default(0)
+  products  Product[]
+}
+
+model Product {
+  id         String            @id @default(uuid())
+  categoryId String
+  category   Category          @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  nameAr     String
+  nameRu     String
+  nameEn     String
+  defaultQty Float             @default(1)
+  unitAr     String            @default("وحدة")
+  unitRu     String            @default("шт")
+  unitEn     String            @default("pcs")
+  icon       String            @default("📦")
+  sortOrder  Int               @default(0)
+  isActive   Boolean           @default(true)
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  orderItems SupplyOrderItem[]
+}
+
+model SupplyOrder {
+  id        String            @id @default(uuid())
+  branchId  String
+  branch    Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  status    OrderStatus       @default(NEW)
+  note      String?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  items     SupplyOrderItem[]
+
+  @@index([createdAt])
+  @@index([branchId, createdAt])
+}
+
+model SupplyOrderItem {
+  id        String      @id @default(uuid())
+  orderId   String
+  order     SupplyOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  quantity  Float
+  note      String?
+}
+
+model DailyCashflow {
+  id             String   @id @default(uuid())
+  branchId       String
+  branch         Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  businessDate   String   // YYYY-MM-DD
+  cardAmount     Float    @default(0)
+  cashAmount     Float    @default(0)
+  expensesAmount Float    @default(0)
+  expenseReason  String?
+  totalRevenue   Float    @default(0)
+  netAmount      Float    @default(0)
+  reopenApproved Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([branchId, businessDate])
+  @@index([createdAt])
+  @@index([businessDate])
+}
+
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  action    String
+  details   String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

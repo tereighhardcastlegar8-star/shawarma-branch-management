@@ -1,0 +1,63 @@
+export interface Branch {
+  id: string;
+  name: string;
+  username: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface Product {
+  id: string;
+  categoryId: string;
+  nameAr: string;
+  nameRu: string;
+  nameEn: string;
+  defaultQty: number;
+  unitAr: string;
+  unitRu: string;
+  unitEn: string;
+  icon: string;
+  isActive: boolean;
+}
+
+export interface Category {
+  id: string;
+  slug: string;
+  nameAr: string;
+  nameRu: string;
+  nameEn: string;
+  icon: string;
+  products: Product[];
+}
+
+export interface SupplyOrderItem {
+  id: string;
+  productId: string;
+  quantity: number;
+  note?: string | null;
+  product: Product;
+}
+
+export interface SupplyOrder {
+  id: string;
+  branchId: string;
+  status: 'NEW' | 'PREPARING' | 'DELIVERED';
+  note?: string | null;
+  createdAt: string;
+  branch: { id: string; name: string; username: string };
+  items: SupplyOrderItem[];
+}
+
+export interface DailyCashflow {
+  id: string;
+  branchId: string;
+  businessDate: string;
+  cardAmount: number;
+  cashAmount: number;
+  expensesAmount: number;
+  expenseReason?: string | null;
+  totalRevenue: number;
+  netAmount: number;
+  reopenApproved: boolean;
+  branch: { id: string; name: string; username?: string };
+}

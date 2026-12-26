@@ -1,0 +1,474 @@
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import { z } from 'zod';
+import { OrderStatus } from '@prisma/client';
+import { Server as SocketIOServer } from 'socket.io';
+import { prisma } from '../prisma';
+import { authenticate, requireAdmin } from '../middleware/auth';
+import { getRetentionDays, runAutoCleanup } from '../jobs/cleanup';
+import { sendTelegramMessage } from '../services/telegram';
+
+function csvEscape(val: unknown): string {
+  const str = val === null || val === undefined ? '' : String(val);
+  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function createAdminRouter(io: SocketIOServer): Router {
+  const router = Router();
+  router.use(authenticate, requireAdmin);
+
+  // ==================== ORDERS ====================
+  router.get('/orders', async (req, res) => {
+    const branchId = req.query.branchId as string | undefined;
+    const status = req.query.status as OrderStatus | undefined;
+
+    const orders = await prisma.supplyOrder.findMany({
+      where: {
+        ...(branchId ? { branchId } : {}),
+        ...(status ? { status } : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      include: {
+        branch: { select: { id: true, name: true, username: true } },
+        items: { include: { product: true } },
+      },
+    });
+    res.json({ orders });
+  });
+
+  router.patch('/orders/:id/status', async (req, res) => {
+    const parsed = z.object({ status: z.enum(['NEW', 'PREPARING', 'DELIVERED']) }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid status' });
+      return;
+    }
+
+    const order = await prisma.supplyOrder.update({
+      where: { id: req.params.id },
+      data: { status: parsed.data.status },
+      include: {
+        branch: { select: { id: true, name: true, username: true } },
+        items: { include: { product: true } },
+      },
+    });
+
+    io.emit('order:updated', order);
+    res.json({ order });
+  });
+
+  // ==================== CASHFLOWS & ANALYTICS ====================
+  router.get('/cashflows', async (req, res) => {
+    const branchId = req.query.branchId as string | undefined;
+    const from = req.query.from as string | undefined;
+    const to = req.query.to as string | undefined;
+
+    const cashflows = await prisma.dailyCashflow.findMany({
+      where: {
+        ...(branchId ? { branchId } : {}),
+        ...(from || to
+          ? {
+              businessDate: {
+                ...(from ? { gte: from } : {}),
+                ...(to ? { lte: to } : {}),
+              },
+            }
+          : {}),
+      },
+      orderBy: { businessDate: 'desc' },
+      include: {
+        branch: { select: { id: true, name: true, username: true } },
+      },
+    });
+    res.json({ cashflows });
+  });
+
+  router.post('/cashflows/:id/allow-reopen', async (req, res) => {
+    const cashflow = await prisma.dailyCashflow.update({
+      where: { id: req.params.id },
+      data: { reopenApproved: true },
+      include: { branch: { select: { id: true, name: true, username: true } } },
+    });
+    res.json({ cashflow });
+  });
+
+  router.get('/analytics', async (req, res) => {
+    const branchId = req.query.branchId as string | undefined;
+    const period = (req.query.period as string) || '60days'; // daily | monthly | yearly | 60days
+
+    const now = new Date();
+    const startDate = new Date(now);
+    if (period === 'daily') {
+      startDate.setDate(now.getDate() - 1);
+    } else if (period === 'monthly') {
+      startDate.setDate(now.getDate() - 30);
+    } else {
+      startDate.setDate(now.getDate() - getRetentionDays());
+    }
+    const fromStr = startDate.toISOString().slice(0, 10);
+
+    const cashflows = await prisma.dailyCashflow.findMany({
+      where: {
+        ...(branchId ? { branchId } : {}),
+        businessDate: { gte: fromStr },
+      },
+      orderBy: { businessDate: 'asc' },
+      include: { branch: { select: { id: true, name: true } } },
+    });
+
+    const totals = cashflows.reduce(
+      (acc, c) => {
+        acc.totalRevenue += c.totalRevenue;
+        acc.cardAmount += c.cardAmount;
+        acc.cashAmount += c.cashAmount;
+        acc.expensesAmount += c.expensesAmount;
+        acc.netAmount += c.netAmount;
+        return acc;
+      },
+      { totalRevenue: 0, cardAmount: 0, cashAmount: 0, expensesAmount: 0, netAmount: 0 }
+    );
+
+    // Group by businessDate for Bar Chart
+    const byDateMap = new Map<
+      string,
+      { date: string; card: number; cash: number; expenses: number; total: number; net: number }
+    >();
+
+    for (const c of cashflows) {
+      const existing = byDateMap.get(c.businessDate) || {
+        date: c.businessDate,
+        card: 0,
+        cash: 0,
+        expenses: 0,
+        total: 0,
+        net: 0,
+      };
+      existing.card += c.cardAmount;
+      existing.cash += c.cashAmount;
+      existing.expenses += c.expensesAmount;
+      existing.total += c.totalRevenue;
+      existing.net += c.netAmount;
+      byDateMap.set(c.businessDate, existing);
+    }
+
+    res.json({
+      totals: {
+        totalRevenue: Number(totals.totalRevenue.toFixed(2)),
+        cardAmount: Number(totals.cardAmount.toFixed(2)),
+        cashAmount: Number(totals.cashAmount.toFixed(2)),
+        expensesAmount: Number(totals.expensesAmount.toFixed(2)),
+        netAmount: Number(totals.netAmount.toFixed(2)),
+      },
+      series: Array.from(byDateMap.values()),
+      count: cashflows.length,
+    });
+  });
+
+  // ==================== BRANCHES CRUD ====================
+  router.get('/branches', async (_req, res) => {
+    const branches = await prisma.branch.findMany({
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        username: true,
+        isActive: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+    res.json({ branches });
+  });
+
+  router.post('/branches', async (req, res) => {
+    const parsed = z
+      .object({
+        name: z.string().min(1),
+        username: z.string().min(2),
+        password: z.string().min(4),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid branch data' });
+      return;
+    }
+
+    const passwordHash = await bcrypt.hash(parsed.data.password, 10);
+    const branch = await prisma.branch.create({
+      data: {
+        name: parsed.data.name.trim(),
+        username: parsed.data.username.trim(),
+        passwordHash,
+      },
+      select: { id: true, name: true, username: true, isActive: true, createdAt: true },
+    });
+    res.status(201).json({ branch });
+  });
+
+  router.patch('/branches/:id', async (req, res) => {
+    const parsed = z
+      .object({
+        name: z.string().min(1).optional(),
+        username: z.string().min(2).optional(),
+        password: z.string().min(4).optional(),
+        isActive: z.boolean().optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid branch update data' });
+      return;
+    }
+
+    const data: Record<string, unknown> = {};
+    if (parsed.data.name !== undefined) data.name = parsed.data.name.trim();
+    if (parsed.data.username !== undefined) data.username = parsed.data.username.trim();
+    if (parsed.data.isActive !== undefined) data.isActive = parsed.data.isActive;
+    if (parsed.data.password) data.passwordHash = await bcrypt.hash(parsed.data.password, 10);
+
+    const branch = await prisma.branch.update({
+      where: { id: req.params.id },
+      data,
+      select: { id: true, name: true, username: true, isActive: true, createdAt: true },
+    });
+    res.json({ branch });
+  });
+
+  router.delete('/branches/:id', async (req, res) => {
+    await prisma.branch.delete({ where: { id: req.params.id } });
+    res.json({ ok: true });
+  });
+
+  // ==================== CATALOG & PRODUCTS CRUD ====================
+  router.get('/catalog', async (_req, res) => {
+    const categories = await prisma.category.findMany({
+      orderBy: { sortOrder: 'asc' },
+      include: {
+        products: { orderBy: { sortOrder: 'asc' } },
+      },
+    });
+    res.json({ categories });
+  });
+
+  router.post('/products', async (req, res) => {
+    const parsed = z
+      .object({
+        categoryId: z.string().uuid(),
+        nameAr: z.string().min(1),
+        nameRu: z.string().min(1),
+        nameEn: z.string().min(1),
+        defaultQty: z.number().positive(),
+        unitAr: z.string().min(1),
+        unitRu: z.string().min(1),
+        unitEn: z.string().min(1),
+        icon: z.string().min(1).default('📦'),
+      })
+      .safeParse(req.body);
+
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid product data' });
+      return;
+    }
+
+    const product = await prisma.product.create({ data: parsed.data });
+    res.status(201).json({ product });
+  });
+
+  router.patch('/products/:id', async (req, res) => {
+    const parsed = z
+      .object({
+        categoryId: z.string().uuid().optional(),
+        nameAr: z.string().min(1).optional(),
+        nameRu: z.string().min(1).optional(),
+        nameEn: z.string().min(1).optional(),
+        defaultQty: z.number().positive().optional(),
+        unitAr: z.string().min(1).optional(),
+        unitRu: z.string().min(1).optional(),
+        unitEn: z.string().min(1).optional(),
+        icon: z.string().min(1).optional(),
+        isActive: z.boolean().optional(),
+      })
+      .safeParse(req.body);
+
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid product update' });
+      return;
+    }
+
+    const product = await prisma.product.update({
+      where: { id: req.params.id },
+      data: parsed.data,
+    });
+    res.json({ product });
+  });
+
+  router.delete('/products/:id', async (req, res) => {
+    // Soft-disable if referenced in orders, otherwise delete
+    const count = await prisma.supplyOrderItem.count({ where: { productId: req.params.id } });
+    if (count > 0) {
+      await prisma.product.update({ where: { id: req.params.id }, data: { isActive: false } });
+    } else {
+      await prisma.product.delete({ where: { id: req.params.id } });
+    }
+    res.json({ ok: true });
+  });
+
+  // ==================== SETTINGS & TELEGRAM ====================
+  router.get('/settings', async (_req, res) => {
+    const settings = await prisma.systemSetting.findMany();
+    const map: Record<string, string> = {};
+    for (const s of settings) {
+      map[s.key] = s.value;
+    }
+    res.json({
+      telegram_bot_token: map.telegram_bot_token || process.env.TELEGRAM_BOT_TOKEN || '',
+      telegram_chat_id: map.telegram_chat_id || process.env.TELEGRAM_CHAT_ID || '',
+    });
+  });
+
+  router.put('/settings', async (req, res) => {
+    const parsed = z
+      .object({
+        telegram_bot_token: z.string().optional(),
+        telegram_chat_id: z.string().optional(),
+      })
+      .safeParse(req.body);
+
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid settings' });
+      return;
+    }
+
+    if (parsed.data.telegram_bot_token !== undefined) {
+      await prisma.systemSetting.upsert({
+        where: { key: 'telegram_bot_token' },
+        update: { value: parsed.data.telegram_bot_token.trim() },
+        create: { key: 'telegram_bot_token', value: parsed.data.telegram_bot_token.trim() },
+      });
+    }
+
+    if (parsed.data.telegram_chat_id !== undefined) {
+      await prisma.systemSetting.upsert({
+        where: { key: 'telegram_chat_id' },
+        update: { value: parsed.data.telegram_chat_id.trim() },
+        create: { key: 'telegram_chat_id', value: parsed.data.telegram_chat_id.trim() },
+      });
+    }
+
+    res.json({ ok: true });
+  });
+
+  router.post('/settings/test-telegram', async (_req, res) => {
+    const result = await sendTelegramMessage('✅ <b>Shawarma Manager:</b> Telegram notifications are working!');
+    if (!result.ok) {
+      res.status(400).json({ error: result.error || 'Failed to send test message' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  // ==================== STORAGE & AUTO-CLEANUP ====================
+  router.get('/storage-status', async (_req, res) => {
+    const [ordersCount, cashflowsCount, logsCount, branchesCount, productsCount, lastCleanup, lastSummary] =
+      await Promise.all([
+        prisma.supplyOrder.count(),
+        prisma.dailyCashflow.count(),
+        prisma.auditLog.count(),
+        prisma.branch.count(),
+        prisma.product.count(),
+        prisma.systemSetting.findUnique({ where: { key: 'last_cleanup_at' } }),
+        prisma.systemSetting.findUnique({ where: { key: 'last_cleanup_summary' } }),
+      ]);
+
+    res.json({
+      retentionDays: getRetentionDays(),
+      lastCleanupAt: lastCleanup?.value || null,
+      lastCleanupSummary: lastSummary ? JSON.parse(lastSummary.value) : null,
+      counts: {
+        orders: ordersCount,
+        cashflows: cashflowsCount,
+        logs: logsCount,
+        branches: branchesCount,
+        products: productsCount,
+      },
+    });
+  });
+
+  router.post('/storage-cleanup', async (_req, res) => {
+    const summary = await runAutoCleanup();
+    res.json({ summary });
+  });
+
+  // ==================== CSV / EXCEL EXPORT ====================
+  router.get('/export/orders', async (_req, res) => {
+    const orders = await prisma.supplyOrder.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: {
+        branch: { select: { name: true, username: true } },
+        items: { include: { product: true } },
+      },
+    });
+
+    const header = ['Order ID', 'Date', 'Branch', 'Status', 'Order Note', 'Product (RU)', 'Product (AR)', 'Quantity', 'Unit', 'Item Note'];
+    const rows: string[] = [header.join(',')];
+
+    for (const o of orders) {
+      for (const item of o.items) {
+        rows.push(
+          [
+            csvEscape(o.id),
+            csvEscape(o.createdAt.toISOString()),
+            csvEscape(o.branch.name),
+            csvEscape(o.status),
+            csvEscape(o.note),
+            csvEscape(item.product.nameRu),
+            csvEscape(item.product.nameAr),
+            csvEscape(item.quantity),
+            csvEscape(item.product.unitRu),
+            csvEscape(item.note),
+          ].join(',')
+        );
+      }
+    }
+
+    // UTF-8 BOM so Excel opens Arabic & Cyrillic properly
+    const csvContent = '\uFEFF' + rows.join('\n');
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="supply-orders-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send(csvContent);
+  });
+
+  router.get('/export/cashflows', async (_req, res) => {
+    const cashflows = await prisma.dailyCashflow.findMany({
+      orderBy: { businessDate: 'desc' },
+      include: { branch: { select: { name: true } } },
+    });
+
+    const header = ['Date', 'Branch', 'Card', 'Cash', 'Expenses', 'Expense Reason', 'Total Revenue', 'Net Amount'];
+    const rows: string[] = [header.join(',')];
+
+    for (const c of cashflows) {
+      rows.push(
+        [
+          csvEscape(c.businessDate),
+          csvEscape(c.branch.name),
+          csvEscape(c.cardAmount),
+          csvEscape(c.cashAmount),
+          csvEscape(c.expensesAmount),
+          csvEscape(c.expenseReason),
+          csvEscape(c.totalRevenue),
+          csvEscape(c.netAmount),
+        ].join(',')
+      );
+    }
+
+    const csvContent = '\uFEFF' + rows.join('\n');
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="daily-cashflows-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send(csvContent);
+  });
+
+  return router;
+}
