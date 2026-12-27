@@ -6,7 +6,7 @@ class AppStrings {
 
   static const Map<String, Map<String, String>> _data = {
     'ar': {
-      'appTitle': 'نظام فروع الشاورما',
+      'appTitle': 'Джудос',
       'loginTitle': 'تسجيل دخول الفرع',
       'serverUrl': 'رابط السيرفر (VPS URL)',
       'username': 'اسم المستخدم للفرع',
@@ -61,7 +61,7 @@ class AppStrings {
       'syncFromPos': 'تعبئة تلقائية من طلبات الكاشير',
     },
     'ru': {
-      'appTitle': 'Шаверма — Филиал',
+      'appTitle': 'Джудос',
       'loginTitle': 'Вход для филиала',
       'serverUrl': 'Адрес сервера (VPS URL)',
       'username': 'Логин филиала',
@@ -116,7 +116,7 @@ class AppStrings {
       'syncFromPos': 'Заполнить из заказов кассы',
     },
     'en': {
-      'appTitle': 'Shawarma Branch App',
+      'appTitle': 'Джудос',
       'loginTitle': 'Branch Sign In',
       'serverUrl': 'Server URL (VPS)',
       'username': 'Branch Username',
