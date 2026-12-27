@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Trash2, Power, UtensilsCrossed } from 'lucide-react';
+import { Plus, Trash2, Power, UtensilsCrossed, CheckCircle2, AlertCircle, Save } from 'lucide-react';
 import { Lang, translations } from '../i18n';
 import { Branch, BranchMenuItem, Category } from '../types';
 import { apiFetch } from '../api';
@@ -13,15 +13,20 @@ interface Props {
 export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefreshBranches }) => {
   const t = translations[lang];
   const [categories, setCategories] = useState<Category[]>([]);
+  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // New branch state
   const [bName, setBName] = useState('');
   const [bUser, setBUser] = useState('');
   const [bPass, setBPass] = useState('');
 
+  // Branch password reset inline
+  const [branchPasswords, setBranchPasswords] = useState<Record<string, string>>({});
+
   // Per-Branch Menu state
   const [selectedBranchId, setSelectedBranchId] = useState('');
   const [menuItems, setMenuItems] = useState<BranchMenuItem[]>([]);
+  const [menuPrices, setMenuPrices] = useState<Record<string, string>>({});
   const [mRu, setMRu] = useState('');
   const [mAr, setMAr] = useState('');
   const [mEn, setMEn] = useState('');
@@ -36,10 +41,23 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
   const [pUnitRu, setPUnitRu] = useState('шт');
   const [pUnitAr, setPUnitAr] = useState('حبة');
   const [pIcon, setPIcon] = useState('📦');
+  const [productQtys, setProductQtys] = useState<Record<string, string>>({});
+
+  const notify = (type: 'ok' | 'err', text: string) => {
+    setFeedback({ type, text });
+    setTimeout(() => setFeedback(null), 4000);
+  };
 
   const loadCatalog = async () => {
     const res = await apiFetch<{ categories: Category[] }>('/api/admin/catalog');
     setCategories(res.categories);
+    const qtys: Record<string, string> = {};
+    for (const c of res.categories) {
+      for (const p of c.products) {
+        qtys[p.id] = String(p.defaultQty);
+      }
+    }
+    setProductQtys(qtys);
     if (!pCat && res.categories.length > 0) setPCat(res.categories[0].id);
   };
 
@@ -47,10 +65,15 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
     if (!branchId) return;
     const res = await apiFetch<{ menuItems: BranchMenuItem[] }>(`/api/admin/branches/${branchId}/menu`);
     setMenuItems(res.menuItems);
+    const prices: Record<string, string> = {};
+    for (const m of res.menuItems) {
+      prices[m.id] = String(m.price);
+    }
+    setMenuPrices(prices);
   };
 
   useEffect(() => {
-    loadCatalog().catch(console.error);
+    loadCatalog().catch((e) => notify('err', e.message));
   }, []);
 
   useEffect(() => {
@@ -61,112 +84,189 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
 
   useEffect(() => {
     if (selectedBranchId) {
-      loadBranchMenu(selectedBranchId).catch(console.error);
+      loadBranchMenu(selectedBranchId).catch((e) => notify('err', e.message));
     }
   }, [selectedBranchId]);
 
   const addBranch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!bName || !bUser || !bPass) return;
-    await apiFetch('/api/admin/branches', {
-      method: 'POST',
-      body: JSON.stringify({ name: bName, username: bUser, password: bPass }),
-    });
-    setBName('');
-    setBUser('');
-    setBPass('');
-    onRefreshBranches();
+    try {
+      await apiFetch('/api/admin/branches', {
+        method: 'POST',
+        body: JSON.stringify({ name: bName, username: bUser, password: bPass }),
+      });
+      setBName('');
+      setBUser('');
+      setBPass('');
+      onRefreshBranches();
+      notify('ok', '✅ Branch saved');
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Failed to save branch');
+    }
+  };
+
+  const updateBranchPassword = async (id: string) => {
+    const pw = branchPasswords[id];
+    if (!pw || pw.length < 4) {
+      notify('err', 'Password must be at least 4 characters');
+      return;
+    }
+    try {
+      await apiFetch(`/api/admin/branches/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ password: pw }),
+      });
+      setBranchPasswords((prev) => ({ ...prev, [id]: '' }));
+      notify('ok', '✅ Password updated');
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Failed to update password');
+    }
   };
 
   const toggleBranch = async (b: Branch) => {
-    await apiFetch(`/api/admin/branches/${b.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ isActive: !b.isActive }),
-    });
-    onRefreshBranches();
+    try {
+      await apiFetch(`/api/admin/branches/${b.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isActive: !b.isActive }),
+      });
+      onRefreshBranches();
+      notify('ok', '✅ Updated');
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Failed');
+    }
   };
 
   const deleteBranch = async (id: string) => {
-    await apiFetch(`/api/admin/branches/${id}`, { method: 'DELETE' });
-    onRefreshBranches();
+    try {
+      await apiFetch(`/api/admin/branches/${id}`, { method: 'DELETE' });
+      onRefreshBranches();
+      notify('ok', '✅ Deleted');
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Failed to delete');
+    }
   };
 
   const addMenuItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedBranchId || !mRu || !mAr) return;
-    await apiFetch(`/api/admin/branches/${selectedBranchId}/menu`, {
-      method: 'POST',
-      body: JSON.stringify({
-        nameRu: mRu,
-        nameAr: mAr,
-        nameEn: mEn || mRu,
-        price: Number(mPrice) || 0,
-      }),
-    });
-    setMRu('');
-    setMAr('');
-    setMEn('');
-    setMPrice('');
-    loadBranchMenu(selectedBranchId);
+    if (!selectedBranchId) {
+      notify('err', 'Please select a branch first');
+      return;
+    }
+    try {
+      await apiFetch(`/api/admin/branches/${selectedBranchId}/menu`, {
+        method: 'POST',
+        body: JSON.stringify({
+          nameRu: mRu,
+          nameAr: mAr,
+          nameEn: mEn || mRu,
+          price: Number(mPrice) || 0,
+        }),
+      });
+      setMRu('');
+      setMAr('');
+      setMEn('');
+      setMPrice('');
+      await loadBranchMenu(selectedBranchId);
+      notify('ok', '✅ Menu item added');
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Failed to add menu item');
+    }
   };
 
-  const updateMenuPrice = async (id: string, price: number) => {
-    if (price < 0) return;
-    await apiFetch(`/api/admin/menu/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ price }),
-    });
-    loadBranchMenu(selectedBranchId);
+  const updateMenuPrice = async (id: string) => {
+    const price = Number(menuPrices[id]);
+    if (Number.isNaN(price) || price < 0) {
+      notify('err', 'Invalid price');
+      return;
+    }
+    try {
+      await apiFetch(`/api/admin/menu/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ price }),
+      });
+      await loadBranchMenu(selectedBranchId);
+      notify('ok', '✅ Price saved');
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Failed to save price');
+    }
   };
 
   const toggleMenuItem = async (item: BranchMenuItem) => {
-    await apiFetch(`/api/admin/menu/${item.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ isActive: !item.isActive }),
-    });
-    loadBranchMenu(selectedBranchId);
+    try {
+      await apiFetch(`/api/admin/menu/${item.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isActive: !item.isActive }),
+      });
+      await loadBranchMenu(selectedBranchId);
+      notify('ok', '✅ Updated');
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Failed');
+    }
   };
 
   const deleteMenuItem = async (id: string) => {
-    await apiFetch(`/api/admin/menu/${id}`, { method: 'DELETE' });
-    loadBranchMenu(selectedBranchId);
+    try {
+      await apiFetch(`/api/admin/menu/${id}`, { method: 'DELETE' });
+      await loadBranchMenu(selectedBranchId);
+      notify('ok', '✅ Deleted');
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Failed to delete');
+    }
   };
 
   const addProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pCat || !pRu || !pAr) return;
-    await apiFetch('/api/admin/products', {
-      method: 'POST',
-      body: JSON.stringify({
-        categoryId: pCat,
-        nameAr: pAr,
-        nameRu: pRu,
-        nameEn: pEn || pRu,
-        defaultQty: Number(pQty) || 1,
-        unitAr: pUnitAr,
-        unitRu: pUnitRu,
-        unitEn: 'pcs',
-        icon: pIcon || '📦',
-      }),
-    });
-    setPAr('');
-    setPRu('');
-    setPEn('');
-    loadCatalog();
+    try {
+      await apiFetch('/api/admin/products', {
+        method: 'POST',
+        body: JSON.stringify({
+          categoryId: pCat,
+          nameAr: pAr,
+          nameRu: pRu,
+          nameEn: pEn || pRu,
+          defaultQty: Number(pQty) || 1,
+          unitAr: pUnitAr,
+          unitRu: pUnitRu,
+          unitEn: 'pcs',
+          icon: pIcon || '📦',
+        }),
+      });
+      setPAr('');
+      setPRu('');
+      setPEn('');
+      await loadCatalog();
+      notify('ok', '✅ Product added');
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Failed to add product');
+    }
   };
 
-  const updateProductQty = async (id: string, defaultQty: number) => {
-    if (defaultQty <= 0) return;
-    await apiFetch(`/api/admin/products/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ defaultQty }),
-    });
-    loadCatalog();
+  const updateProductQty = async (id: string) => {
+    const defaultQty = Number(productQtys[id]);
+    if (Number.isNaN(defaultQty) || defaultQty <= 0) {
+      notify('err', 'Quantity must be greater than 0');
+      return;
+    }
+    try {
+      await apiFetch(`/api/admin/products/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ defaultQty }),
+      });
+      await loadCatalog();
+      notify('ok', '✅ Quantity saved');
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Failed to update quantity');
+    }
   };
 
   const deleteProduct = async (id: string) => {
-    await apiFetch(`/api/admin/products/${id}`, { method: 'DELETE' });
-    loadCatalog();
+    try {
+      await apiFetch(`/api/admin/products/${id}`, { method: 'DELETE' });
+      await loadCatalog();
+      notify('ok', '✅ Deleted');
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Failed to delete');
+    }
   };
 
   const getCatName = (c: Category) => (lang === 'ar' ? c.nameAr : lang === 'ru' ? c.nameRu : c.nameEn);
@@ -175,6 +275,17 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
 
   return (
     <div className="space-y-8">
+      {feedback && (
+        <div
+          className={`fixed bottom-5 end-5 z-50 flex items-center gap-2 px-4 py-3 rounded-xl shadow-lg text-sm font-semibold ${
+            feedback.type === 'ok' ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'
+          }`}
+        >
+          {feedback.type === 'ok' ? <CheckCircle2 className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+          <span>{feedback.text}</span>
+        </div>
+      )}
+
       {/* Branches Section */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
         <h3 className="font-bold text-lg text-slate-900">{t.addBranch}</h3>
@@ -198,6 +309,7 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
             placeholder={t.password}
             value={bPass}
             onChange={(e) => setBPass(e.target.value)}
+            minLength={4}
             className="px-3 py-2 rounded-lg border border-slate-300 text-sm"
             required
           />
@@ -211,13 +323,28 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
 
         <div className="divide-y divide-slate-100">
           {branches.map((b) => (
-            <div key={b.id} className="py-3 flex items-center justify-between">
+            <div key={b.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="font-semibold text-slate-900">{b.name}</div>
                 <div className="text-xs text-slate-500">@{b.username}</div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="password"
+                  placeholder={t.password}
+                  value={branchPasswords[b.id] || ''}
+                  onChange={(e) => setBranchPasswords((prev) => ({ ...prev, [b.id]: e.target.value }))}
+                  className="w-32 px-2 py-1 rounded border border-slate-300 text-xs"
+                />
                 <button
+                  type="button"
+                  onClick={() => updateBranchPassword(b.id)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium"
+                >
+                  <Save className="w-3.5 h-3.5" /> {t.save}
+                </button>
+                <button
+                  type="button"
                   onClick={() => toggleBranch(b)}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium ${
                     b.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'
@@ -226,6 +353,7 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
                   <Power className="w-3.5 h-3.5" /> {b.isActive ? t.active : t.disabled}
                 </button>
                 <button
+                  type="button"
                   onClick={() => deleteBranch(b.id)}
                   className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg"
                   title={t.delete}
@@ -298,7 +426,7 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
 
         <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
           {menuItems.map((m) => (
-            <div key={m.id} className="px-4 py-2.5 flex items-center justify-between gap-4 text-sm">
+            <div key={m.id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-sm">
               <div>
                 <div className="font-semibold text-slate-900">{getMenuName(m)}</div>
                 <div className="text-xs text-slate-400">
@@ -309,11 +437,19 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
                 <input
                   type="number"
                   step="0.5"
-                  defaultValue={m.price}
-                  onBlur={(e) => updateMenuPrice(m.id, Number(e.target.value))}
+                  value={menuPrices[m.id] ?? m.price}
+                  onChange={(e) => setMenuPrices((prev) => ({ ...prev, [m.id]: e.target.value }))}
                   className="w-24 px-2 py-1 rounded border border-slate-300 text-center"
                 />
                 <button
+                  type="button"
+                  onClick={() => updateMenuPrice(m.id)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-orange-100 hover:bg-orange-200 text-orange-800 text-xs font-medium"
+                >
+                  <Save className="w-3.5 h-3.5" /> {t.save}
+                </button>
+                <button
+                  type="button"
                   onClick={() => toggleMenuItem(m)}
                   className={`px-2.5 py-1 rounded-lg text-xs font-medium ${
                     m.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'
@@ -321,7 +457,7 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
                 >
                   {m.isActive ? t.active : t.disabled}
                 </button>
-                <button onClick={() => deleteMenuItem(m.id)} className="text-red-600 hover:bg-red-50 p-1 rounded">
+                <button type="button" onClick={() => deleteMenuItem(m.id)} className="text-red-600 hover:bg-red-50 p-1 rounded">
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
@@ -375,16 +511,23 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
                         <span className="text-lg">{p.icon}</span>
                         <span className="font-medium text-slate-900">{getProdName(p)}</span>
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-2">
                         <input
                           type="number"
                           step="0.5"
-                          defaultValue={p.defaultQty}
-                          onBlur={(e) => updateProductQty(p.id, Number(e.target.value))}
+                          value={productQtys[p.id] ?? p.defaultQty}
+                          onChange={(e) => setProductQtys((prev) => ({ ...prev, [p.id]: e.target.value }))}
                           className="w-20 px-2 py-1 rounded border border-slate-300 text-center"
                         />
                         <span className="text-slate-500 w-10">{lang === 'ar' ? p.unitAr : p.unitRu}</span>
-                        <button onClick={() => deleteProduct(p.id)} className="text-red-600 hover:bg-red-50 p-1 rounded">
+                        <button
+                          type="button"
+                          onClick={() => updateProductQty(p.id)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-orange-100 hover:bg-orange-200 text-orange-800 text-xs font-medium"
+                        >
+                          <Save className="w-3.5 h-3.5" /> {t.save}
+                        </button>
+                        <button type="button" onClick={() => deleteProduct(p.id)} className="text-red-600 hover:bg-red-50 p-1 rounded">
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>

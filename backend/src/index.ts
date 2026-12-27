@@ -35,6 +35,20 @@ app.use('/api/auth', authRoutes);
 app.use('/api/branch', createBranchRouter(io));
 app.use('/api/admin', createAdminRouter(io));
 
+// Global error handler
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error('[API Error]:', err);
+  if (err?.code === 'P2002') {
+    res.status(409).json({ error: 'Record already exists (duplicate value)' });
+    return;
+  }
+  if (err?.code === 'P2025') {
+    res.status(404).json({ error: 'Record not found' });
+    return;
+  }
+  res.status(500).json({ error: err?.message || 'Internal server error' });
+});
+
 io.on('connection', (socket) => {
   console.log(`[Socket.IO] Client connected: ${socket.id}`);
   socket.on('disconnect', () => {

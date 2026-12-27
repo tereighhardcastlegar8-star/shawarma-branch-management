@@ -20,6 +20,21 @@ export function createAdminRouter(io: SocketIOServer): Router {
   const router = Router();
   router.use(authenticate, requireAdmin);
 
+  // Wrap async route handlers so Express 4 forwards rejected promises to the error middleware
+  const methods = ['get', 'post', 'patch', 'put', 'delete'] as const;
+  for (const m of methods) {
+    const orig = (router as any)[m].bind(router);
+    (router as any)[m] = (path: string, ...handlers: any[]) =>
+      orig(
+        path,
+        ...handlers.map((fn) =>
+          typeof fn === 'function'
+            ? (req: any, res: any, next: any) => Promise.resolve(fn(req, res, next)).catch(next)
+            : fn
+        )
+      );
+  }
+
   // ==================== ORDERS ====================
   router.get('/orders', async (req, res) => {
     const branchId = req.query.branchId as string | undefined;
