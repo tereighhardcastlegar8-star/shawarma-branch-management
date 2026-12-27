@@ -243,8 +243,8 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
 
   const updateProductQty = async (id: string) => {
     const defaultQty = Number(productQtys[id]);
-    if (Number.isNaN(defaultQty) || defaultQty <= 0) {
-      notify('err', 'Quantity must be greater than 0');
+    if (Number.isNaN(defaultQty) || defaultQty < 0) {
+      notify('err', 'Quantity cannot be negative');
       return;
     }
     try {
@@ -506,8 +506,8 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
                 {cat.products
                   .filter((p) => p.isActive)
                   .map((p) => (
-                    <div key={p.id} className="px-4 py-2.5 flex items-center justify-between gap-4 text-sm">
-                      <div className="flex items-center gap-2">
+                    <div key={p.id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <div className="flex items-center gap-2 min-w-[140px]">
                         <span className="text-lg">{p.icon}</span>
                         <span className="font-medium text-slate-900">{getProdName(p)}</span>
                       </div>
