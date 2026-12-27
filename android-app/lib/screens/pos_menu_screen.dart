@@ -201,7 +201,28 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
         // Menu Grid / List
         Expanded(
           child: _menuItems.isEmpty
-              ? Center(child: Text(s.get('noMenuItems')))
+              ? RefreshIndicator(
+                  onRefresh: _loadAll,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      const SizedBox(height: 120),
+                      Center(
+                        child: Column(
+                          children: [
+                            Text(s.get('noMenuItems'), style: TextStyle(color: Colors.grey.shade700, fontSize: 15)),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: _loadAll,
+                              icon: const Icon(Icons.refresh),
+                              label: Text(s.get('refresh')),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                )
               : RefreshIndicator(
                   onRefresh: _loadAll,
                   child: ListView.builder(
