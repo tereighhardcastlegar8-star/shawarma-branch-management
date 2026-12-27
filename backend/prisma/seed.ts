@@ -153,6 +153,32 @@ async function main() {
     }
   }
 
+  // Seed default menu items for any branch that has 0 menu items
+  const allBranches = await prisma.branch.findMany();
+  const defaultMenu = [
+    { nameRu: 'Шаверма классическая', nameAr: 'شاورما كلاسيك', nameEn: 'Classic Shawarma', price: 250, sortOrder: 1 },
+    { nameRu: 'Шаверма в пите', nameAr: 'شاورما في بيتا', nameEn: 'Pita Shawarma', price: 230, sortOrder: 2 },
+    { nameRu: 'Шаверма сырная', nameAr: 'شاورما بالجبن', nameEn: 'Cheese Shawarma', price: 280, sortOrder: 3 },
+    { nameRu: 'Картофель фри', nameAr: 'بطاطس مقلية', nameEn: 'French Fries', price: 140, sortOrder: 4 },
+    { nameRu: 'Напиток 0.5', nameAr: 'مشروب 0.5', nameEn: 'Drink 0.5L', price: 100, sortOrder: 5 },
+  ];
+
+  for (const b of allBranches) {
+    const count = await prisma.branchMenuItem.count({ where: { branchId: b.id } });
+    if (count === 0) {
+      await prisma.branchMenuItem.createMany({
+        data: defaultMenu.map((m) => ({
+          branchId: b.id,
+          nameRu: m.nameRu,
+          nameAr: m.nameAr,
+          nameEn: m.nameEn,
+          price: m.price,
+          sortOrder: m.sortOrder,
+        })),
+      });
+    }
+  }
+
   console.log('✅ Database seeded successfully.');
 }
 

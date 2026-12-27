@@ -78,9 +78,10 @@ export function createAdminRouter(io: SocketIOServer): Router {
             }
           : {}),
       },
-      orderBy: { businessDate: 'desc' },
+      orderBy: [{ businessDate: 'desc' }, { shiftNumber: 'desc' }],
       include: {
         branch: { select: { id: true, name: true, username: true } },
+        saleItems: { include: { menuItem: true } },
       },
     });
     res.json({ cashflows });
@@ -90,7 +91,10 @@ export function createAdminRouter(io: SocketIOServer): Router {
     const cashflow = await prisma.dailyCashflow.update({
       where: { id: req.params.id },
       data: { reopenApproved: true },
-      include: { branch: { select: { id: true, name: true, username: true } } },
+      include: {
+        branch: { select: { id: true, name: true, username: true } },
+        saleItems: { include: { menuItem: true } },
+      },
     });
     res.json({ cashflow });
   });
@@ -105,6 +109,8 @@ export function createAdminRouter(io: SocketIOServer): Router {
       startDate.setDate(now.getDate() - 1);
     } else if (period === 'monthly') {
       startDate.setDate(now.getDate() - 30);
+    } else if (period === 'yearly') {
+      startDate.setDate(now.getDate() - 365);
     } else {
       startDate.setDate(now.getDate() - getRetentionDays());
     }
@@ -115,7 +121,7 @@ export function createAdminRouter(io: SocketIOServer): Router {
         ...(branchId ? { branchId } : {}),
         businessDate: { gte: fromStr },
       },
-      orderBy: { businessDate: 'asc' },
+      orderBy: [{ businessDate: 'asc' }, { shiftNumber: 'asc' }],
       include: { branch: { select: { id: true, name: true } } },
     });
 
@@ -124,17 +130,38 @@ export function createAdminRouter(io: SocketIOServer): Router {
         acc.totalRevenue += c.totalRevenue;
         acc.cardAmount += c.cardAmount;
         acc.cashAmount += c.cashAmount;
+        acc.yandexGross += c.yandexGross;
+        acc.yandexNet += c.yandexNet;
+        acc.salesTotal += c.salesTotal;
         acc.expensesAmount += c.expensesAmount;
         acc.netAmount += c.netAmount;
         return acc;
       },
-      { totalRevenue: 0, cardAmount: 0, cashAmount: 0, expensesAmount: 0, netAmount: 0 }
+      {
+        totalRevenue: 0,
+        cardAmount: 0,
+        cashAmount: 0,
+        yandexGross: 0,
+        yandexNet: 0,
+        salesTotal: 0,
+        expensesAmount: 0,
+        netAmount: 0,
+      }
     );
 
-    // Group by businessDate for Bar Chart
+    // Aggregate both Shift 1 and Shift 2 by businessDate for Bar Chart
     const byDateMap = new Map<
       string,
-      { date: string; card: number; cash: number; expenses: number; total: number; net: number }
+      {
+        date: string;
+        card: number;
+        cash: number;
+        yandexNet: number;
+        salesTotal: number;
+        expenses: number;
+        total: number;
+        net: number;
+      }
     >();
 
     for (const c of cashflows) {
@@ -142,12 +169,16 @@ export function createAdminRouter(io: SocketIOServer): Router {
         date: c.businessDate,
         card: 0,
         cash: 0,
+        yandexNet: 0,
+        salesTotal: 0,
         expenses: 0,
         total: 0,
         net: 0,
       };
       existing.card += c.cardAmount;
       existing.cash += c.cashAmount;
+      existing.yandexNet += c.yandexNet;
+      existing.salesTotal += c.salesTotal;
       existing.expenses += c.expensesAmount;
       existing.total += c.totalRevenue;
       existing.net += c.netAmount;
@@ -159,6 +190,9 @@ export function createAdminRouter(io: SocketIOServer): Router {
         totalRevenue: Number(totals.totalRevenue.toFixed(2)),
         cardAmount: Number(totals.cardAmount.toFixed(2)),
         cashAmount: Number(totals.cashAmount.toFixed(2)),
+        yandexGross: Number(totals.yandexGross.toFixed(2)),
+        yandexNet: Number(totals.yandexNet.toFixed(2)),
+        salesTotal: Number(totals.salesTotal.toFixed(2)),
         expensesAmount: Number(totals.expensesAmount.toFixed(2)),
         netAmount: Number(totals.netAmount.toFixed(2)),
       },
@@ -238,6 +272,78 @@ export function createAdminRouter(io: SocketIOServer): Router {
 
   router.delete('/branches/:id', async (req, res) => {
     await prisma.branch.delete({ where: { id: req.params.id } });
+    res.json({ ok: true });
+  });
+
+  // ==================== PER-BRANCH MENU CRUD ====================
+  router.get('/branches/:branchId/menu', async (req, res) => {
+    const menuItems = await prisma.branchMenuItem.findMany({
+      where: { branchId: req.params.branchId },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    });
+    res.json({ menuItems });
+  });
+
+  router.post('/branches/:branchId/menu', async (req, res) => {
+    const parsed = z
+      .object({
+        nameRu: z.string().min(1),
+        nameAr: z.string().min(1),
+        nameEn: z.string().min(1),
+        price: z.number().min(0),
+        isActive: z.boolean().optional().default(true),
+        sortOrder: z.number().int().optional().default(0),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid menu item data' });
+      return;
+    }
+
+    const menuItem = await prisma.branchMenuItem.create({
+      data: {
+        branchId: req.params.branchId,
+        nameRu: parsed.data.nameRu.trim(),
+        nameAr: parsed.data.nameAr.trim(),
+        nameEn: parsed.data.nameEn.trim(),
+        price: parsed.data.price,
+        isActive: parsed.data.isActive,
+        sortOrder: parsed.data.sortOrder,
+      },
+    });
+    res.status(201).json({ menuItem });
+  });
+
+  router.patch('/menu/:id', async (req, res) => {
+    const parsed = z
+      .object({
+        nameRu: z.string().min(1).optional(),
+        nameAr: z.string().min(1).optional(),
+        nameEn: z.string().min(1).optional(),
+        price: z.number().min(0).optional(),
+        isActive: z.boolean().optional(),
+        sortOrder: z.number().int().optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid menu item update' });
+      return;
+    }
+
+    const menuItem = await prisma.branchMenuItem.update({
+      where: { id: req.params.id },
+      data: parsed.data,
+    });
+    res.json({ menuItem });
+  });
+
+  router.delete('/menu/:id', async (req, res) => {
+    const usedCount = await prisma.shiftSaleItem.count({ where: { menuItemId: req.params.id } });
+    if (usedCount > 0) {
+      await prisma.branchMenuItem.update({ where: { id: req.params.id }, data: { isActive: false } });
+    } else {
+      await prisma.branchMenuItem.delete({ where: { id: req.params.id } });
+    }
     res.json({ ok: true });
   });
 
@@ -442,20 +548,41 @@ export function createAdminRouter(io: SocketIOServer): Router {
 
   router.get('/export/cashflows', async (_req, res) => {
     const cashflows = await prisma.dailyCashflow.findMany({
-      orderBy: { businessDate: 'desc' },
+      orderBy: [{ businessDate: 'desc' }, { shiftNumber: 'desc' }],
       include: { branch: { select: { name: true } } },
     });
 
-    const header = ['Date', 'Branch', 'Card', 'Cash', 'Expenses', 'Expense Reason', 'Total Revenue', 'Net Amount'];
+    const header = [
+      'Date',
+      'Shift',
+      'Branch',
+      'Cash Before',
+      'Cash After',
+      'Cash Delta',
+      'Card',
+      'Yandex Gross',
+      'Yandex Net (65%)',
+      'Menu Sales Total',
+      'Expenses',
+      'Expense Reason',
+      'Total Revenue',
+      'Net Amount',
+    ];
     const rows: string[] = [header.join(',')];
 
     for (const c of cashflows) {
       rows.push(
         [
           csvEscape(c.businessDate),
+          csvEscape(c.shiftNumber),
           csvEscape(c.branch.name),
+          csvEscape(c.cashBeforeShift),
+          csvEscape(c.cashAfterShift),
+          csvEscape(c.cashDelta),
           csvEscape(c.cardAmount),
-          csvEscape(c.cashAmount),
+          csvEscape(c.yandexGross),
+          csvEscape(c.yandexNet),
+          csvEscape(c.salesTotal),
           csvEscape(c.expensesAmount),
           csvEscape(c.expenseReason),
           csvEscape(c.totalRevenue),

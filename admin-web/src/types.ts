@@ -6,6 +6,26 @@ export interface Branch {
   createdAt: string;
 }
 
+export interface BranchMenuItem {
+  id: string;
+  branchId: string;
+  nameRu: string;
+  nameAr: string;
+  nameEn: string;
+  price: number;
+  isActive: boolean;
+  sortOrder: number;
+}
+
+export interface ShiftSaleItem {
+  id: string;
+  menuItemId: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  menuItem: BranchMenuItem;
+}
+
 export interface Product {
   id: string;
   categoryId: string;
@@ -52,12 +72,20 @@ export interface DailyCashflow {
   id: string;
   branchId: string;
   businessDate: string;
+  shiftNumber: number;
   cardAmount: number;
   cashAmount: number;
+  cashBeforeShift: number;
+  cashAfterShift: number;
+  cashDelta: number;
+  yandexGross: number;
+  yandexNet: number;
+  salesTotal: number;
   expensesAmount: number;
   expenseReason?: string | null;
   totalRevenue: number;
   netAmount: number;
   reopenApproved: boolean;
   branch: { id: string; name: string; username?: string };
+  saleItems?: ShiftSaleItem[];
 }

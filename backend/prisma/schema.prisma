@@ -22,15 +22,34 @@ model AdminUser {
 }
 
 model Branch {
-  id           String          @id @default(uuid())
+  id           String           @id @default(uuid())
   name         String
-  username     String          @unique
+  username     String           @unique
   passwordHash String
-  isActive     Boolean         @default(true)
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
+  isActive     Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
   orders       SupplyOrder[]
   cashflows    DailyCashflow[]
+  menuItems    BranchMenuItem[]
+}
+
+model BranchMenuItem {
+  id        String           @id @default(uuid())
+  branchId  String           @map("branch_id")
+  branch    Branch           @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  nameRu    String           @map("name_ru")
+  nameAr    String           @map("name_ar")
+  nameEn    String           @map("name_en")
+  price     Float            @default(0)
+  isActive  Boolean          @default(true) @map("is_active")
+  sortOrder Int              @default(0) @map("sort_order")
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
+  saleItems ShiftSaleItem[]
+
+  @@index([branchId, isActive])
+  @@map("branch_menu_items")
 }
 
 model Category {
@@ -88,23 +107,45 @@ model SupplyOrderItem {
 }
 
 model DailyCashflow {
-  id             String   @id @default(uuid())
-  branchId       String
-  branch         Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  businessDate   String   // YYYY-MM-DD
-  cardAmount     Float    @default(0)
-  cashAmount     Float    @default(0)
-  expensesAmount Float    @default(0)
-  expenseReason  String?
-  totalRevenue   Float    @default(0)
-  netAmount      Float    @default(0)
-  reopenApproved Boolean  @default(false)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id              String          @id @default(uuid())
+  branchId        String
+  branch          Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  businessDate    String          // YYYY-MM-DD (shift_date)
+  shiftNumber     Int             @default(1) @map("shift_number")
+  cardAmount      Float           @default(0)
+  cashAmount      Float           @default(0)
+  cashBeforeShift Float           @default(0) @map("cash_before_shift")
+  cashAfterShift  Float           @default(0) @map("cash_after_shift")
+  cashDelta       Float           @default(0) @map("cash_delta")
+  yandexGross     Float           @default(0) @map("yandex_gross")
+  yandexNet       Float           @default(0) @map("yandex_net")
+  salesTotal      Float           @default(0) @map("sales_total")
+  expensesAmount  Float           @default(0)
+  expenseReason   String?
+  totalRevenue    Float           @default(0)
+  netAmount       Float           @default(0)
+  reopenApproved  Boolean         @default(false)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  saleItems       ShiftSaleItem[]
 
-  @@unique([branchId, businessDate])
+  @@unique([branchId, businessDate, shiftNumber])
   @@index([createdAt])
   @@index([businessDate])
+}
+
+model ShiftSaleItem {
+  id         String         @id @default(uuid())
+  cashflowId String         @map("cashflow_id")
+  cashflow   DailyCashflow  @relation(fields: [cashflowId], references: [id], onDelete: Cascade)
+  menuItemId String         @map("menu_item_id")
+  menuItem   BranchMenuItem @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
+  quantity   Int
+  unitPrice  Float          @map("unit_price")
+  lineTotal  Float          @map("line_total")
+
+  @@index([cashflowId])
+  @@map("shift_sale_items")
 }
 
 model SystemSetting {

@@ -71,6 +71,12 @@ class ApiService {
     return jsonDecode(res.body)['categories'] as List<dynamic>;
   }
 
+  Future<List<dynamic>> fetchMenu() async {
+    final res = await http.get(Uri.parse('$baseUrl/api/branch/menu'), headers: _headers);
+    if (res.statusCode != 200) throw Exception('Failed to load branch menu');
+    return jsonDecode(res.body)['menuItems'] as List<dynamic>;
+  }
+
   Future<List<dynamic>> fetchOrders() async {
     final res = await http.get(Uri.parse('$baseUrl/api/branch/orders'), headers: _headers);
     if (res.statusCode != 200) throw Exception('Failed to load orders');
@@ -99,19 +105,27 @@ class ApiService {
   }
 
   Future<void> submitCashflow({
+    required int shiftNumber,
     required double cardAmount,
-    required double cashAmount,
+    required double cashBeforeShift,
+    required double cashAfterShift,
+    required double yandexGross,
     required double expensesAmount,
     String? expenseReason,
+    required List<Map<String, dynamic>> saleItems,
   }) async {
     final res = await http.post(
       Uri.parse('$baseUrl/api/branch/cashflow'),
       headers: _headers,
       body: jsonEncode({
+        'shiftNumber': shiftNumber,
         'cardAmount': cardAmount,
-        'cashAmount': cashAmount,
+        'cashBeforeShift': cashBeforeShift,
+        'cashAfterShift': cashAfterShift,
+        'yandexGross': yandexGross,
         'expensesAmount': expensesAmount,
         if (expenseReason != null && expenseReason.isNotEmpty) 'expenseReason': expenseReason,
+        'saleItems': saleItems,
       }),
     );
     final data = jsonDecode(res.body);

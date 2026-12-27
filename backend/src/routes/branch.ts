@@ -9,7 +9,7 @@ export function createBranchRouter(io: SocketIOServer): Router {
   const router = Router();
   router.use(authenticate, requireBranch);
 
-  // Get categories and active products
+  // Get categories and active supply products
   router.get('/catalog', async (_req, res) => {
     const categories = await prisma.category.findMany({
       orderBy: { sortOrder: 'asc' },
@@ -21,6 +21,15 @@ export function createBranchRouter(io: SocketIOServer): Router {
       },
     });
     res.json({ categories });
+  });
+
+  // Get branch-specific active menu items for sales entry
+  router.get('/menu', async (req: AuthRequest, res) => {
+    const menuItems = await prisma.branchMenuItem.findMany({
+      where: { branchId: req.user!.id, isActive: true },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    });
+    res.json({ menuItems });
   });
 
   // Get branch order history
@@ -87,13 +96,14 @@ export function createBranchRouter(io: SocketIOServer): Router {
       },
     });
 
-    // Notify Admin Dashboard in real-time
     io.emit('order:created', order);
 
-    // Send Telegram notification
     const lines = order.items
       .slice(0, 25)
-      .map((i) => `• ${i.product.icon} ${i.product.nameRu} (${i.product.nameAr}): <b>${i.quantity} ${i.product.unitRu}</b>${i.note ? ` — <i>${i.note}</i>` : ''}`);
+      .map(
+        (i) =>
+          `• ${i.product.icon} ${i.product.nameRu} (${i.product.nameAr}): <b>${i.quantity} ${i.product.unitRu}</b>${i.note ? ` — <i>${i.note}</i>` : ''}`
+      );
     const extraCount = order.items.length > 25 ? `\n... +${order.items.length - 25} more` : '';
     const tgText =
       `📦 <b>طلب بازة جديد / Новый заказ</b>\n` +
@@ -107,22 +117,33 @@ export function createBranchRouter(io: SocketIOServer): Router {
     res.status(201).json({ order });
   });
 
-  // Check today's cashflow status
+  // Check today's cashflow status for both shifts (1 & 2)
   router.get('/cashflow/today', async (req: AuthRequest, res) => {
     const today = (req.query.date as string) || new Date().toISOString().slice(0, 10);
-    const existing = await prisma.dailyCashflow.findUnique({
+    const rows = await prisma.dailyCashflow.findMany({
       where: {
-        branchId_businessDate: {
-          branchId: req.user!.id,
-          businessDate: today,
-        },
+        branchId: req.user!.id,
+        businessDate: today,
+      },
+      include: {
+        saleItems: { include: { menuItem: true } },
       },
     });
+
+    const shift1 = rows.find((r) => r.shiftNumber === 1) || null;
+    const shift2 = rows.find((r) => r.shiftNumber === 2) || null;
+
     res.json({
       businessDate: today,
-      submitted: Boolean(existing),
-      cashflow: existing,
-      canSubmit: !existing || existing.reopenApproved,
+      shifts: {
+        1: shift1,
+        2: shift2,
+      },
+      canSubmitShift1: !shift1 || shift1.reopenApproved,
+      canSubmitShift2: !shift2 || shift2.reopenApproved,
+      // Backward compatibility fields
+      submitted: Boolean(shift1 && shift2),
+      canSubmit: !shift1 || shift1.reopenApproved || !shift2 || shift2.reopenApproved,
     });
   });
 
@@ -130,19 +151,35 @@ export function createBranchRouter(io: SocketIOServer): Router {
   router.get('/cashflow/history', async (req: AuthRequest, res) => {
     const cashflows = await prisma.dailyCashflow.findMany({
       where: { branchId: req.user!.id },
-      orderBy: { businessDate: 'desc' },
-      take: 60,
+      orderBy: [{ businessDate: 'desc' }, { shiftNumber: 'desc' }],
+      take: 120,
+      include: {
+        saleItems: { include: { menuItem: true } },
+      },
     });
     res.json({ cashflows });
   });
 
-  // Submit daily cashflow
+  // Submit daily cashflow (Shift 1 or Shift 2)
   const cashflowSchema = z.object({
     businessDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-    cardAmount: z.number().min(0),
-    cashAmount: z.number().min(0),
-    expensesAmount: z.number().min(0),
+    shiftNumber: z.number().int().min(1).max(2).default(1),
+    cardAmount: z.number().min(0).default(0),
+    cashBeforeShift: z.number().min(0).default(0),
+    cashAfterShift: z.number().min(0).default(0),
+    cashAmount: z.number().min(0).optional(),
+    yandexGross: z.number().min(0).default(0),
+    expensesAmount: z.number().min(0).default(0),
     expenseReason: z.string().max(500).optional(),
+    saleItems: z
+      .array(
+        z.object({
+          menuItemId: z.string().uuid(),
+          quantity: z.number().int().min(1),
+        })
+      )
+      .optional()
+      .default([]),
   });
 
   router.post('/cashflow', async (req: AuthRequest, res) => {
@@ -154,7 +191,16 @@ export function createBranchRouter(io: SocketIOServer): Router {
 
     const branchId = req.user!.id;
     const businessDate = parsed.data.businessDate || new Date().toISOString().slice(0, 10);
-    const { cardAmount, cashAmount, expensesAmount, expenseReason } = parsed.data;
+    const {
+      shiftNumber,
+      cardAmount,
+      cashBeforeShift,
+      cashAfterShift,
+      yandexGross,
+      expensesAmount,
+      expenseReason,
+      saleItems,
+    } = parsed.data;
 
     if (expensesAmount > 0 && (!expenseReason || !expenseReason.trim())) {
       res.status(400).json({ error: 'Expense reason is required when expenses > 0' });
@@ -162,66 +208,153 @@ export function createBranchRouter(io: SocketIOServer): Router {
     }
 
     const existing = await prisma.dailyCashflow.findUnique({
-      where: { branchId_businessDate: { branchId, businessDate } },
+      where: {
+        branchId_businessDate_shiftNumber: {
+          branchId,
+          businessDate,
+          shiftNumber,
+        },
+      },
     });
 
     if (existing && !existing.reopenApproved) {
       res.status(409).json({
-        error: 'Daily cashflow already closed for this date. Manager approval is required to re-submit.',
+        error: `Shift ${shiftNumber} already closed for ${businessDate}. Manager approval is required to re-submit.`,
         code: 'ALREADY_CLOSED',
       });
       return;
     }
 
-    const totalRevenue = Number((cardAmount + cashAmount).toFixed(2));
+    // Compute cash delta (cash after - cash before)
+    const cashDelta = Number((cashAfterShift - cashBeforeShift).toFixed(2));
+    const effectiveCash =
+      cashBeforeShift > 0 || cashAfterShift > 0 ? cashDelta : Number((parsed.data.cashAmount ?? 0).toFixed(2));
+
+    // Yandex 35% deduction -> 65% net
+    const yandexNet = Number((yandexGross * 0.65).toFixed(2));
+
+    // Compute menu sales total from branch_menu_items
+    let salesTotal = 0;
+    const resolvedSaleItems: Array<{
+      menuItemId: string;
+      quantity: number;
+      unitPrice: number;
+      lineTotal: number;
+    }> = [];
+
+    if (saleItems.length > 0) {
+      const menuIds = saleItems.map((s) => s.menuItemId);
+      const dbMenuItems = await prisma.branchMenuItem.findMany({
+        where: { id: { in: menuIds }, branchId },
+      });
+      const menuMap = new Map(dbMenuItems.map((m) => [m.id, m]));
+
+      for (const s of saleItems) {
+        const item = menuMap.get(s.menuItemId);
+        if (item) {
+          const lineTotal = Number((item.price * s.quantity).toFixed(2));
+          salesTotal += lineTotal;
+          resolvedSaleItems.push({
+            menuItemId: item.id,
+            quantity: s.quantity,
+            unitPrice: item.price,
+            lineTotal,
+          });
+        }
+      }
+      salesTotal = Number(salesTotal.toFixed(2));
+    }
+
+    const totalRevenue = Number((cardAmount + effectiveCash + yandexNet).toFixed(2));
     const netAmount = Number((totalRevenue - expensesAmount).toFixed(2));
 
     const cashflow = existing
-      ? await prisma.dailyCashflow.update({
-          where: { id: existing.id },
-          data: {
-            cardAmount,
-            cashAmount,
-            expensesAmount,
-            expenseReason: expenseReason?.trim() || null,
-            totalRevenue,
-            netAmount,
-            reopenApproved: false,
-          },
-          include: { branch: { select: { id: true, name: true, username: true } } },
+      ? await prisma.$transaction(async (tx) => {
+          await tx.shiftSaleItem.deleteMany({ where: { cashflowId: existing.id } });
+          return tx.dailyCashflow.update({
+            where: { id: existing.id },
+            data: {
+              cardAmount,
+              cashAmount: effectiveCash,
+              cashBeforeShift,
+              cashAfterShift,
+              cashDelta,
+              yandexGross,
+              yandexNet,
+              salesTotal,
+              expensesAmount,
+              expenseReason: expenseReason?.trim() || null,
+              totalRevenue,
+              netAmount,
+              reopenApproved: false,
+              saleItems: {
+                create: resolvedSaleItems,
+              },
+            },
+            include: {
+              branch: { select: { id: true, name: true, username: true } },
+              saleItems: { include: { menuItem: true } },
+            },
+          });
         })
       : await prisma.dailyCashflow.create({
           data: {
             branchId,
             businessDate,
+            shiftNumber,
             cardAmount,
-            cashAmount,
+            cashAmount: effectiveCash,
+            cashBeforeShift,
+            cashAfterShift,
+            cashDelta,
+            yandexGross,
+            yandexNet,
+            salesTotal,
             expensesAmount,
             expenseReason: expenseReason?.trim() || null,
             totalRevenue,
             netAmount,
+            saleItems: {
+              create: resolvedSaleItems,
+            },
           },
-          include: { branch: { select: { id: true, name: true, username: true } } },
+          include: {
+            branch: { select: { id: true, name: true, username: true } },
+            saleItems: { include: { menuItem: true } },
+          },
         });
 
     await prisma.auditLog.create({
       data: {
         action: 'CASHFLOW_SUBMITTED',
-        details: `Branch ${cashflow.branch.name} closed ${businessDate}: Total=${totalRevenue}, Net=${netAmount}`,
+        details: `Branch ${cashflow.branch.name} closed ${businessDate} (Shift ${shiftNumber}): Total=${totalRevenue}, Net=${netAmount}, Sales=${salesTotal}`,
       },
     });
 
     io.emit('cashflow:created', cashflow);
 
+    const salesLines =
+      cashflow.saleItems.length > 0
+        ? `\n🍽️ <b>مبيعات المنيو / Продажи меню (${salesTotal.toFixed(2)}):</b>\n` +
+          cashflow.saleItems
+            .map((s) => `  • ${s.menuItem.nameRu}: ${s.quantity} × ${s.unitPrice} = ${s.lineTotal.toFixed(2)}`)
+            .join('\n')
+        : '';
+
     const tgText =
-      `💰 <b>إغلاق كاشير يومي / Закрытие кассы</b>\n` +
+      `💰 <b>إغلاق كاشير / Закрытие кассы (Смена ${shiftNumber})</b>\n` +
       `🏪 <b>الفرع / Филиал:</b> ${cashflow.branch.name}\n` +
-      `📅 <b>التاريخ:</b> ${businessDate}\n` +
-      `💳 <b>البطاقة (Карта):</b> ${cardAmount.toFixed(2)}\n` +
-      `💵 <b>الكاش (Кэш):</b> ${cashAmount.toFixed(2)}\n` +
-      `🧾 <b>المصاريف (Расходы):</b> ${expensesAmount.toFixed(2)}${expenseReason ? ` (${expenseReason})` : ''}\n` +
-      `📊 <b>الإجمالي (Итого):</b> ${totalRevenue.toFixed(2)}\n` +
-      `✅ <b>الصافي (Чистыми):</b> <b>${netAmount.toFixed(2)}</b>`;
+      `📅 <b>التاريخ:</b> ${businessDate} | <b>Смена ${shiftNumber}</b>\n` +
+      `💵 <b>الكاش قبل الشفت / Кэш до смены:</b> ${cashBeforeShift.toFixed(2)}\n` +
+      `💵 <b>الكاش بعد الشفت / Кэш после смены:</b> ${cashAfterShift.toFixed(2)}\n` +
+      `📈 <b>صافي الكاش (Δ):</b> ${cashDelta.toFixed(2)}\n` +
+      `💳 <b>البطاقة / Карта:</b> ${cardAmount.toFixed(2)}\n` +
+      `🚕 <b>Yandex (إجمالي / Брутто):</b> ${yandexGross.toFixed(2)}\n` +
+      `🚕 <b>Yandex (-35% → 65% صافي):</b> ${yandexNet.toFixed(2)}\n` +
+      `🧾 <b>المصاريف / Расходы:</b> ${expensesAmount.toFixed(2)}${expenseReason ? ` (${expenseReason})` : ''}` +
+      `${salesLines}\n\n` +
+      `📊 <b>الإجمالي / Итого:</b> ${totalRevenue.toFixed(2)}\n` +
+      `✅ <b>الصافي / Чистыми:</b> <b>${netAmount.toFixed(2)}</b>`;
 
     sendTelegramMessage(tgText).catch(() => {});
 
