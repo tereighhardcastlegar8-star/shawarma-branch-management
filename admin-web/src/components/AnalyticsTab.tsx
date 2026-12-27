@@ -11,7 +11,7 @@ import {
   Cell,
   Legend,
 } from 'recharts';
-import { Download, Unlock } from 'lucide-react';
+import { Download, Unlock, Trash2 } from 'lucide-react';
 import { Lang, translations } from '../i18n';
 import { Branch, DailyCashflow } from '../types';
 import { apiFetch, downloadCsv } from '../api';
@@ -19,6 +19,22 @@ import { apiFetch, downloadCsv } from '../api';
 interface Props {
   lang: Lang;
   branches: Branch[];
+}
+
+interface PosOrder {
+  id: string;
+  businessDate: string;
+  shiftNumber: number;
+  paymentMethod: string;
+  totalAmount: number;
+  createdAt: string;
+  branch: { id: string; name: string };
+  items: Array<{
+    id: string;
+    quantity: number;
+    lineTotal: number;
+    menuItem: { nameAr: string; nameRu: string; nameEn: string };
+  }>;
 }
 
 interface AnalyticsResponse {
@@ -50,18 +66,21 @@ export const AnalyticsTab: React.FC<Props> = ({ lang, branches }) => {
   const [period, setPeriod] = useState<'daily' | 'monthly' | '60days' | 'yearly'>('60days');
   const [analytics, setAnalytics] = useState<AnalyticsResponse | null>(null);
   const [cashflows, setCashflows] = useState<DailyCashflow[]>([]);
+  const [posOrders, setPosOrders] = useState<PosOrder[]>([]);
 
   const loadData = async () => {
     const q = new URLSearchParams();
     if (branchId) q.set('branchId', branchId);
     q.set('period', period);
 
-    const [aRes, cRes] = await Promise.all([
+    const [aRes, cRes, pRes] = await Promise.all([
       apiFetch<AnalyticsResponse>(`/api/admin/analytics?${q.toString()}`),
       apiFetch<{ cashflows: DailyCashflow[] }>(`/api/admin/cashflows${branchId ? `?branchId=${branchId}` : ''}`),
+      apiFetch<{ posOrders: PosOrder[] }>(`/api/admin/pos-orders${branchId ? `?branchId=${branchId}` : ''}`),
     ]);
     setAnalytics(aRes);
     setCashflows(cRes.cashflows);
+    setPosOrders(pRes.posOrders);
   };
 
   useEffect(() => {
@@ -70,6 +89,11 @@ export const AnalyticsTab: React.FC<Props> = ({ lang, branches }) => {
 
   const handleAllowReopen = async (id: string) => {
     await apiFetch(`/api/admin/cashflows/${id}/allow-reopen`, { method: 'POST' });
+    loadData();
+  };
+
+  const handleDeletePosOrder = async (id: string) => {
+    await apiFetch(`/api/admin/pos-orders/${id}`, { method: 'DELETE' });
     loadData();
   };
 
@@ -260,6 +284,53 @@ export const AnalyticsTab: React.FC<Props> = ({ lang, branches }) => {
                         <Unlock className="w-3 h-3" /> {t.allowReopen}
                       </button>
                     )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Saved POS Customer Orders (Admin can view & delete) */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-4 border-b border-slate-200 font-bold text-slate-800">{t.menuSalesTotal}</div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-start">
+            <thead className="bg-slate-50 text-slate-600">
+              <tr>
+                <th className="p-3 text-start">{t.date}</th>
+                <th className="p-3 text-start">{t.shift}</th>
+                <th className="p-3 text-start">{t.branch}</th>
+                <th className="p-3 text-start">{t.itemsCount}</th>
+                <th className="p-3 text-start">{t.totalRevenue}</th>
+                <th className="p-3 text-start"></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {posOrders.map((o) => (
+                <tr key={o.id} className="hover:bg-slate-50">
+                  <td className="p-3 whitespace-nowrap">{o.businessDate}</td>
+                  <td className="p-3 whitespace-nowrap">
+                    <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+                      {o.shiftNumber === 2 ? t.shift2 : t.shift1}
+                    </span>
+                  </td>
+                  <td className="p-3">{o.branch.name}</td>
+                  <td className="p-3 text-xs text-slate-600">
+                    {o.items
+                      .map((i) => `${lang === 'ar' ? i.menuItem.nameAr : lang === 'ru' ? i.menuItem.nameRu : i.menuItem.nameEn} ×${i.quantity}`)
+                      .join(', ')}
+                  </td>
+                  <td className="p-3 font-bold text-emerald-600">{o.totalAmount.toFixed(2)}</td>
+                  <td className="p-3">
+                    <button
+                      onClick={() => handleDeletePosOrder(o.id)}
+                      className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg"
+                      title={t.delete}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </td>
                 </tr>
               ))}

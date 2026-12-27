@@ -114,6 +114,26 @@ export function createAdminRouter(io: SocketIOServer): Router {
     res.json({ cashflow });
   });
 
+  // Admin view & delete POS customer orders
+  router.get('/pos-orders', async (req, res) => {
+    const branchId = req.query.branchId as string | undefined;
+    const posOrders = await prisma.customerOrder.findMany({
+      where: { ...(branchId ? { branchId } : {}) },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      include: {
+        branch: { select: { id: true, name: true } },
+        items: { include: { menuItem: true } },
+      },
+    });
+    res.json({ posOrders });
+  });
+
+  router.delete('/pos-orders/:id', async (req, res) => {
+    await prisma.customerOrder.delete({ where: { id: req.params.id } });
+    res.json({ ok: true });
+  });
+
   router.get('/analytics', async (req, res) => {
     const branchId = req.query.branchId as string | undefined;
     const period = (req.query.period as string) || '60days'; // daily | monthly | yearly | 60days

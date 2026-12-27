@@ -137,16 +137,9 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                             .join(', ');
                         return Card(
                           child: ListTile(
+                            leading: const Icon(Icons.payments_outlined, color: Colors.green),
                             title: Text('${total.toStringAsFixed(2)} • $pm', style: const TextStyle(fontWeight: FontWeight.bold)),
                             subtitle: Text(items),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.delete_outline, color: Colors.red),
-                              onPressed: () async {
-                                await widget.api.deletePosOrder(o['id'] as String);
-                                if (mounted) Navigator.pop(context);
-                                _loadAll();
-                              },
-                            ),
                           ),
                         );
                       },
@@ -277,23 +270,14 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
           ),
           child: Column(
             children: [
-              SegmentedButton<String>(
-                segments: [
-                  ButtonSegment(value: 'CASH', label: Text(s.get('paymentCash')), icon: const Icon(Icons.payments_outlined)),
-                  ButtonSegment(value: 'CARD', label: Text(s.get('paymentCard')), icon: const Icon(Icons.credit_card)),
-                  ButtonSegment(value: 'YANDEX', label: Text(s.get('paymentYandex')), icon: const Icon(Icons.local_taxi_outlined)),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.payments_outlined, color: Colors.green, size: 18),
+                  const SizedBox(width: 6),
+                  Text(s.get('paymentCash'), style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
                 ],
-                selected: {_paymentMethod},
-                onSelectionChanged: (v) => setState(() => _paymentMethod = v.first),
               ),
-              if (_paymentMethod == 'YANDEX' && _cartTotal > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    '${s.get('yandexNet65')}: ${(_cartTotal * 0.65).toStringAsFixed(2)}',
-                    style: TextStyle(color: Colors.amber.shade900, fontWeight: FontWeight.w600, fontSize: 12),
-                  ),
-                ),
               const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,

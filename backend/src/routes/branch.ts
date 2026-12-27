@@ -244,16 +244,9 @@ export function createBranchRouter(io: SocketIOServer): Router {
     res.status(201).json({ order });
   });
 
-  // Delete/void a POS customer order
-  router.delete('/pos-orders/:id', async (req: AuthRequest, res) => {
-    const orderId = String(req.params.id);
-    const existing = await prisma.customerOrder.findUnique({ where: { id: orderId } });
-    if (!existing || existing.branchId !== req.user!.id) {
-      res.status(404).json({ error: 'Order not found' });
-      return;
-    }
-    await prisma.customerOrder.delete({ where: { id: orderId } });
-    res.json({ ok: true });
+  // Only Admin can delete/void POS customer orders
+  router.delete('/pos-orders/:id', async (_req: AuthRequest, res) => {
+    res.status(403).json({ error: 'Only Admin can delete saved customer orders' });
   });
 
   // Check today's cashflow status for both shifts (1 & 2) + POS summaries
