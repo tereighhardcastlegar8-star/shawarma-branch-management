@@ -107,9 +107,11 @@ class ApiService {
   Future<void> submitCashflow({
     required int shiftNumber,
     required double cardAmount,
+    required double cashAmount,
     required double cashBeforeShift,
     required double cashAfterShift,
     required double yandexGross,
+    required double refundAmount,
     required double expensesAmount,
     String? expenseReason,
     required List<Map<String, dynamic>> saleItems,
@@ -120,9 +122,11 @@ class ApiService {
       body: jsonEncode({
         'shiftNumber': shiftNumber,
         'cardAmount': cardAmount,
+        'cashAmount': cashAmount,
         'cashBeforeShift': cashBeforeShift,
         'cashAfterShift': cashAfterShift,
         'yandexGross': yandexGross,
+        'refundAmount': refundAmount,
         'expensesAmount': expensesAmount,
         if (expenseReason != null && expenseReason.isNotEmpty) 'expenseReason': expenseReason,
         'saleItems': saleItems,

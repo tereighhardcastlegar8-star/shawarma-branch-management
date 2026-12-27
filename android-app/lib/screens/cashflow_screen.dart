@@ -14,9 +14,11 @@ class CashflowScreen extends StatefulWidget {
 
 class _CashflowScreenState extends State<CashflowScreen> {
   final _cashBeforeCtrl = TextEditingController(text: '0');
+  final _cashSalesCtrl = TextEditingController(text: '0');
   final _cashAfterCtrl = TextEditingController(text: '0');
   final _cardCtrl = TextEditingController(text: '0');
   final _yandexCtrl = TextEditingController(text: '0');
+  final _refundCtrl = TextEditingController(text: '0');
   final _expensesCtrl = TextEditingController(text: '0');
   final _reasonCtrl = TextEditingController();
 
@@ -47,9 +49,7 @@ class _CashflowScreenState extends State<CashflowScreen> {
     setState(() {
       if (cardTotal > 0) _cardCtrl.text = cardTotal.toStringAsFixed(2);
       if (yandexGross > 0) _yandexCtrl.text = yandexGross.toStringAsFixed(2);
-      if (cashTotal > 0 && _cashBefore == 0 && _cashAfter == 0) {
-        _cashAfterCtrl.text = cashTotal.toStringAsFixed(2);
-      }
+      if (cashTotal > 0) _cashSalesCtrl.text = cashTotal.toStringAsFixed(2);
       _saleQuantities.clear();
       itemQtys.forEach((k, v) {
         _saleQuantities[k] = (v as num).toInt();
@@ -85,12 +85,16 @@ class _CashflowScreenState extends State<CashflowScreen> {
   bool get _canSubmitCurrent => _shiftNumber == 1 ? _canSubmitShift1 : _canSubmitShift2;
 
   double get _cashBefore => double.tryParse(_cashBeforeCtrl.text) ?? 0;
+  double get _cashSales => double.tryParse(_cashSalesCtrl.text) ?? 0;
   double get _cashAfter => double.tryParse(_cashAfterCtrl.text) ?? 0;
-  double get _cashDelta => _cashAfter - _cashBefore;
   double get _card => double.tryParse(_cardCtrl.text) ?? 0;
   double get _yandexGross => double.tryParse(_yandexCtrl.text) ?? 0;
   double get _yandexNet => _yandexGross * 0.65;
+  double get _refund => double.tryParse(_refundCtrl.text) ?? 0;
   double get _expenses => double.tryParse(_expensesCtrl.text) ?? 0;
+
+  double get _expectedInRegister => _cashBefore + _cashSales - _expenses - _refund;
+  double get _cashDelta => _cashAfter - _expectedInRegister;
 
   double get _menuSalesTotal {
     double sum = 0;
@@ -104,7 +108,8 @@ class _CashflowScreenState extends State<CashflowScreen> {
     return sum;
   }
 
-  double get _total => _card + _cashDelta + _yandexNet;
+  double get _grossAll => _card + _cashSales + _yandexGross - _refund;
+  double get _total => _card + _cashSales + _yandexNet - _refund;
   double get _net => _total - _expenses;
 
   String _localizedMenuName(Map<String, dynamic> item) {
@@ -130,9 +135,11 @@ class _CashflowScreenState extends State<CashflowScreen> {
       await widget.api.submitCashflow(
         shiftNumber: _shiftNumber,
         cardAmount: _card,
+        cashAmount: _cashSales,
         cashBeforeShift: _cashBefore,
         cashAfterShift: _cashAfter,
         yandexGross: _yandexGross,
+        refundAmount: _refund,
         expensesAmount: _expenses,
         expenseReason: _reasonCtrl.text.trim(),
         saleItems: saleItems,
@@ -266,17 +273,17 @@ class _CashflowScreenState extends State<CashflowScreen> {
             ),
             const SizedBox(height: 14),
 
-            // Cash Before & After Shift
+            // Expenses & Refund (Расход & Возврат)
             Row(
               children: [
                 Expanded(
                   child: TextField(
-                    controller: _cashBeforeCtrl,
+                    controller: _expensesCtrl,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
-                      labelText: s.get('cashBeforeShift'),
-                      prefixIcon: const Icon(Icons.payments_outlined, color: Colors.teal),
+                      labelText: s.get('expenses'),
+                      prefixIcon: const Icon(Icons.receipt_long, color: Colors.red),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
@@ -284,51 +291,61 @@ class _CashflowScreenState extends State<CashflowScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: TextField(
-                    controller: _cashAfterCtrl,
+                    controller: _refundCtrl,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
-                      labelText: s.get('cashAfterShift'),
-                      prefixIcon: const Icon(Icons.payments, color: Colors.green),
+                      labelText: s.get('refund'),
+                      prefixIcon: const Icon(Icons.assignment_return_outlined, color: Colors.deepOrange),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: Colors.green.shade50,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.green.shade200),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(s.get('cashDelta'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                  Text(
-                    _cashDelta.toStringAsFixed(2),
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.green.shade800),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
 
-            // Card
             TextField(
-              controller: _cardCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              onChanged: (_) => setState(() {}),
+              controller: _reasonCtrl,
               decoration: InputDecoration(
-                labelText: s.get('cardSales'),
-                prefixIcon: const Icon(Icons.credit_card, color: Colors.blue),
+                labelText: s.get('expenseReason'),
+                prefixIcon: const Icon(Icons.note_alt_outlined),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
+
+            // Card & Cash Sales (Карта & Наличный)
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _cardCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      labelText: s.get('cardSales'),
+                      prefixIcon: const Icon(Icons.credit_card, color: Colors.blue),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _cashSalesCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      labelText: s.get('cashSales'),
+                      prefixIcon: const Icon(Icons.payments_outlined, color: Colors.green),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
 
             // Yandex (with 35% deduction)
             TextField(
@@ -341,7 +358,7 @@ class _CashflowScreenState extends State<CashflowScreen> {
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
@@ -360,30 +377,58 @@ class _CashflowScreenState extends State<CashflowScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
 
-            // Expenses & Reason
-            TextField(
-              controller: _expensesCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                labelText: s.get('expenses'),
-                prefixIcon: const Icon(Icons.receipt_long, color: Colors.red),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            // Morning Cash & Cash in Register Now (Был в кассе утром & В кассе)
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _cashBeforeCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      labelText: s.get('cashBeforeShift'),
+                      prefixIcon: const Icon(Icons.wb_twilight, color: Colors.teal),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _cashAfterCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      labelText: s.get('cashAfterShift'),
+                      prefixIcon: const Icon(Icons.point_of_sale, color: Colors.green),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.green.shade50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.green.shade200),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(s.get('expectedInRegister'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                  Text(
+                    '${_expectedInRegister.toStringAsFixed(2)}  (Δ ${_cashDelta.toStringAsFixed(2)})',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.green.shade800),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 14),
-
-            TextField(
-              controller: _reasonCtrl,
-              decoration: InputDecoration(
-                labelText: s.get('expenseReason'),
-                prefixIcon: const Icon(Icons.note_alt_outlined),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
 
             // Shift Summary Card
             Card(
@@ -396,8 +441,8 @@ class _CashflowScreenState extends State<CashflowScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(s.get('menuSalesTotal')),
-                        Text(_menuSalesTotal.toStringAsFixed(2), style: const TextStyle(fontWeight: FontWeight.bold)),
+                        Text(s.get('grossAll'), style: const TextStyle(fontSize: 15)),
+                        Text(_grossAll.toStringAsFixed(2), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                       ],
                     ),
                     const SizedBox(height: 6),

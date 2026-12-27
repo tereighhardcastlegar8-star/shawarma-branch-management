@@ -81,6 +81,7 @@ export interface DailyCashflow {
   yandexGross: number;
   yandexNet: number;
   salesTotal: number;
+  refundAmount: number;
   expensesAmount: number;
   expenseReason?: string | null;
   totalRevenue: number;

@@ -209,6 +209,7 @@ export const AnalyticsTab: React.FC<Props> = ({ lang, branches }) => {
                 <th className="p-3 text-start">{t.cardSales}</th>
                 <th className="p-3 text-start">{t.yandexNet}</th>
                 <th className="p-3 text-start">{t.menuSalesTotal}</th>
+                <th className="p-3 text-start">{t.refund}</th>
                 <th className="p-3 text-start">{t.expenses}</th>
                 <th className="p-3 text-start">{t.totalRevenue}</th>
                 <th className="p-3 text-start">{t.netProfit}</th>
@@ -229,7 +230,9 @@ export const AnalyticsTab: React.FC<Props> = ({ lang, branches }) => {
                     <div>
                       {c.cashBeforeShift.toFixed(0)} → {c.cashAfterShift.toFixed(0)}
                     </div>
-                    <div className="text-emerald-600 font-semibold">Δ {c.cashDelta.toFixed(2)}</div>
+                    <div className="text-emerald-600 font-semibold">
+                      {c.cashAmount.toFixed(2)} (Δ {c.cashDelta.toFixed(2)})
+                    </div>
                   </td>
                   <td className="p-3 text-blue-600 font-medium">{c.cardAmount.toFixed(2)}</td>
                   <td className="p-3 text-xs whitespace-nowrap">
@@ -237,6 +240,7 @@ export const AnalyticsTab: React.FC<Props> = ({ lang, branches }) => {
                     <div className="text-slate-400">({c.yandexGross.toFixed(0)} -35%)</div>
                   </td>
                   <td className="p-3 text-purple-600 font-medium">{c.salesTotal.toFixed(2)}</td>
+                  <td className="p-3 text-rose-600 font-medium">{(c.refundAmount || 0).toFixed(2)}</td>
                   <td className="p-3 text-xs">
                     <div className="text-red-600 font-medium">{c.expensesAmount.toFixed(2)}</div>
                     {c.expenseReason && <div className="text-slate-400">{c.expenseReason}</div>}

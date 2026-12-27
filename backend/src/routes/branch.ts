@@ -315,6 +315,7 @@ export function createBranchRouter(io: SocketIOServer): Router {
     cashAfterShift: z.number().min(0).default(0),
     cashAmount: z.number().min(0).optional(),
     yandexGross: z.number().min(0).default(0),
+    refundAmount: z.number().min(0).default(0),
     expensesAmount: z.number().min(0).default(0),
     expenseReason: z.string().max(500).optional(),
     saleItems: z
@@ -343,6 +344,7 @@ export function createBranchRouter(io: SocketIOServer): Router {
       cashBeforeShift,
       cashAfterShift,
       yandexGross,
+      refundAmount,
       expensesAmount,
       expenseReason,
       saleItems,
@@ -371,10 +373,17 @@ export function createBranchRouter(io: SocketIOServer): Router {
       return;
     }
 
-    // Compute cash delta (cash after - cash before)
-    const cashDelta = Number((cashAfterShift - cashBeforeShift).toFixed(2));
+    // Cash sales (Наличный): either explicit cashAmount or derived from cashAfter - cashBefore
     const effectiveCash =
-      cashBeforeShift > 0 || cashAfterShift > 0 ? cashDelta : Number((parsed.data.cashAmount ?? 0).toFixed(2));
+      parsed.data.cashAmount !== undefined
+        ? Number(parsed.data.cashAmount.toFixed(2))
+        : Number((cashAfterShift - cashBeforeShift).toFixed(2));
+
+    // Expected cash in register: morning + cash sales - expenses - refund
+    const expectedCashInDrawer = Number(
+      (cashBeforeShift + effectiveCash - expensesAmount - refundAmount).toFixed(2)
+    );
+    const cashDelta = Number((cashAfterShift - expectedCashInDrawer).toFixed(2));
 
     // Yandex 35% deduction -> 65% net
     const yandexNet = Number((yandexGross * 0.65).toFixed(2));
@@ -411,7 +420,8 @@ export function createBranchRouter(io: SocketIOServer): Router {
       salesTotal = Number(salesTotal.toFixed(2));
     }
 
-    const totalRevenue = Number((cardAmount + effectiveCash + yandexNet).toFixed(2));
+    const grossTotal = Number((cardAmount + effectiveCash + yandexGross - refundAmount).toFixed(2));
+    const totalRevenue = Number((cardAmount + effectiveCash + yandexNet - refundAmount).toFixed(2));
     const netAmount = Number((totalRevenue - expensesAmount).toFixed(2));
 
     const cashflow = existing
@@ -428,6 +438,7 @@ export function createBranchRouter(io: SocketIOServer): Router {
               yandexGross,
               yandexNet,
               salesTotal,
+              refundAmount,
               expensesAmount,
               expenseReason: expenseReason?.trim() || null,
               totalRevenue,
@@ -456,6 +467,7 @@ export function createBranchRouter(io: SocketIOServer): Router {
             yandexGross,
             yandexNet,
             salesTotal,
+            refundAmount,
             expensesAmount,
             expenseReason: expenseReason?.trim() || null,
             totalRevenue,
@@ -473,7 +485,7 @@ export function createBranchRouter(io: SocketIOServer): Router {
     await prisma.auditLog.create({
       data: {
         action: 'CASHFLOW_SUBMITTED',
-        details: `Branch ${cashflow.branch.name} closed ${businessDate} (Shift ${shiftNumber}): Total=${totalRevenue}, Net=${netAmount}, Sales=${salesTotal}`,
+        details: `Branch ${cashflow.branch.name} closed ${businessDate} (Shift ${shiftNumber}): Total=${totalRevenue}, Net=${netAmount}, Refund=${refundAmount}`,
       },
     });
 
@@ -481,26 +493,26 @@ export function createBranchRouter(io: SocketIOServer): Router {
 
     const salesLines =
       cashflow.saleItems.length > 0
-        ? `\n🍽️ <b>مبيعات المنيو / Продажи меню (${salesTotal.toFixed(2)}):</b>\n` +
+        ? `\n🍽️ <b>Продажи меню (${salesTotal.toFixed(2)}):</b>\n` +
           cashflow.saleItems
             .map((s) => `  • ${s.menuItem.nameRu}: ${s.quantity} × ${s.unitPrice} = ${s.lineTotal.toFixed(2)}`)
             .join('\n')
         : '';
 
     const tgText =
-      `💰 <b>إغلاق كاشير / Закрытие кассы (Смена ${shiftNumber})</b>\n` +
-      `🏪 <b>الفرع / Филиал:</b> ${cashflow.branch.name}\n` +
-      `📅 <b>التاريخ:</b> ${businessDate} | <b>Смена ${shiftNumber}</b>\n` +
-      `💵 <b>الكاش قبل الشفت / Кэш до смены:</b> ${cashBeforeShift.toFixed(2)}\n` +
-      `💵 <b>الكاش بعد الشفت / Кэш после смены:</b> ${cashAfterShift.toFixed(2)}\n` +
-      `📈 <b>صافي الكاش (Δ):</b> ${cashDelta.toFixed(2)}\n` +
-      `💳 <b>البطاقة / Карта:</b> ${cardAmount.toFixed(2)}\n` +
-      `🚕 <b>Yandex (إجمالي / Брутто):</b> ${yandexGross.toFixed(2)}\n` +
-      `🚕 <b>Yandex (-35% → 65% صافي):</b> ${yandexNet.toFixed(2)}\n` +
-      `🧾 <b>المصاريف / Расходы:</b> ${expensesAmount.toFixed(2)}${expenseReason ? ` (${expenseReason})` : ''}` +
+      `💰 <b>Закрытие кассы (Смена ${shiftNumber})</b>\n` +
+      `🏪 <b>Филиал:</b> ${cashflow.branch.name} | 📅 ${businessDate}\n\n` +
+      `• Расход: <b>-${expensesAmount.toFixed(2)}</b>${expenseReason ? ` (${expenseReason})` : ''}\n` +
+      `• Возврат: <b>-${refundAmount.toFixed(2)}</b>\n` +
+      `• Карта: <b>${cardAmount.toFixed(2)}</b>\n` +
+      `• Наличный: <b>${effectiveCash.toFixed(2)}</b>\n` +
+      `• Яндекс: <b>${yandexGross.toFixed(2)}</b> (65% = ${yandexNet.toFixed(2)})\n` +
+      `• Все (брутто): <b>${grossTotal.toFixed(2)}</b>\n` +
+      `• В кассе: <b>${cashAfterShift.toFixed(2)}</b> (Ожидалось: ${expectedCashInDrawer.toFixed(2)})\n` +
+      `• Был в кассе утром: <b>${cashBeforeShift.toFixed(2)}</b>` +
       `${salesLines}\n\n` +
-      `📊 <b>الإجمالي / Итого:</b> ${totalRevenue.toFixed(2)}\n` +
-      `✅ <b>الصافي / Чистыми:</b> <b>${netAmount.toFixed(2)}</b>`;
+      `📊 <b>Итого (с вычетом 35% Яндекса):</b> ${totalRevenue.toFixed(2)}\n` +
+      `✅ <b>Чистыми (- расходы):</b> <b>${netAmount.toFixed(2)}</b>`;
 
     sendTelegramMessage(tgText).catch(() => {});
 
