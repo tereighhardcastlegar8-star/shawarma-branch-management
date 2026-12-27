@@ -133,4 +133,43 @@ class ApiService {
       throw Exception(data['code'] ?? data['error'] ?? 'Failed to submit cashflow');
     }
   }
+
+  Future<Map<String, dynamic>> fetchPosOrders(int shiftNumber) async {
+    final res = await http.get(
+      Uri.parse('$baseUrl/api/branch/pos-orders?shiftNumber=$shiftNumber'),
+      headers: _headers,
+    );
+    if (res.statusCode != 200) throw Exception('Failed to load POS orders');
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<void> submitPosOrder({
+    required int shiftNumber,
+    required String paymentMethod,
+    required List<Map<String, dynamic>> items,
+    String? note,
+  }) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/api/branch/pos-orders'),
+      headers: _headers,
+      body: jsonEncode({
+        'shiftNumber': shiftNumber,
+        'paymentMethod': paymentMethod,
+        'items': items,
+        if (note != null && note.isNotEmpty) 'note': note,
+      }),
+    );
+    if (res.statusCode != 201) {
+      final data = jsonDecode(res.body);
+      throw Exception(data['error'] ?? 'Failed to save customer order');
+    }
+  }
+
+  Future<void> deletePosOrder(String orderId) async {
+    final res = await http.delete(
+      Uri.parse('$baseUrl/api/branch/pos-orders/$orderId'),
+      headers: _headers,
+    );
+    if (res.statusCode != 200) throw Exception('Failed to delete order');
+  }
 }

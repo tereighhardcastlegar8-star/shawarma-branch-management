@@ -117,18 +117,161 @@ export function createBranchRouter(io: SocketIOServer): Router {
     res.status(201).json({ order });
   });
 
-  // Check today's cashflow status for both shifts (1 & 2)
-  router.get('/cashflow/today', async (req: AuthRequest, res) => {
+  async function getPosSummary(branchId: string, businessDate: string, shiftNumber: number) {
+    const orders = await prisma.customerOrder.findMany({
+      where: { branchId, businessDate, shiftNumber },
+      orderBy: { createdAt: 'desc' },
+      include: { items: { include: { menuItem: true } } },
+    });
+
+    let cashTotal = 0;
+    let cardTotal = 0;
+    let yandexGross = 0;
+    let yandexNet = 0;
+    let menuSalesTotal = 0;
+    const itemQuantities: Record<string, number> = {};
+
+    for (const o of orders) {
+      menuSalesTotal += o.totalAmount;
+      if (o.paymentMethod === 'CASH') cashTotal += o.totalAmount;
+      else if (o.paymentMethod === 'CARD') cardTotal += o.totalAmount;
+      else if (o.paymentMethod === 'YANDEX') {
+        yandexGross += o.totalAmount;
+        yandexNet += o.yandexNet;
+      }
+      for (const item of o.items) {
+        itemQuantities[item.menuItemId] = (itemQuantities[item.menuItemId] || 0) + item.quantity;
+      }
+    }
+
+    return {
+      orders,
+      summary: {
+        orderCount: orders.length,
+        cashTotal: Number(cashTotal.toFixed(2)),
+        cardTotal: Number(cardTotal.toFixed(2)),
+        yandexGross: Number(yandexGross.toFixed(2)),
+        yandexNet: Number(yandexNet.toFixed(2)),
+        menuSalesTotal: Number(menuSalesTotal.toFixed(2)),
+        itemQuantities,
+      },
+    };
+  }
+
+  // Get today's POS customer orders & aggregated summary for a shift
+  router.get('/pos-orders', async (req: AuthRequest, res) => {
     const today = (req.query.date as string) || new Date().toISOString().slice(0, 10);
-    const rows = await prisma.dailyCashflow.findMany({
-      where: {
-        branchId: req.user!.id,
-        businessDate: today,
+    const shiftNumber = Number(req.query.shiftNumber || 1) === 2 ? 2 : 1;
+    const result = await getPosSummary(req.user!.id, today, shiftNumber);
+    res.json({ businessDate: today, shiftNumber, ...result });
+  });
+
+  // Save a customer POS order from the branch menu into the cash register
+  const posOrderSchema = z.object({
+    businessDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    shiftNumber: z.number().int().min(1).max(2).default(1),
+    paymentMethod: z.enum(['CASH', 'CARD', 'YANDEX']).default('CASH'),
+    note: z.string().max(300).optional(),
+    items: z
+      .array(
+        z.object({
+          menuItemId: z.string().uuid(),
+          quantity: z.number().int().min(1),
+        })
+      )
+      .min(1),
+  });
+
+  router.post('/pos-orders', async (req: AuthRequest, res) => {
+    const parsed = posOrderSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid POS order payload', details: parsed.error.flatten() });
+      return;
+    }
+
+    const branchId = req.user!.id;
+    const businessDate = parsed.data.businessDate || new Date().toISOString().slice(0, 10);
+    const { shiftNumber, paymentMethod, note, items } = parsed.data;
+
+    const menuIds = items.map((i) => i.menuItemId);
+    const dbMenuItems = await prisma.branchMenuItem.findMany({
+      where: { id: { in: menuIds }, branchId },
+    });
+    const menuMap = new Map(dbMenuItems.map((m) => [m.id, m]));
+
+    let totalAmount = 0;
+    const resolvedItems: Array<{ menuItemId: string; quantity: number; unitPrice: number; lineTotal: number }> = [];
+
+    for (const i of items) {
+      const m = menuMap.get(i.menuItemId);
+      if (!m) continue;
+      const lineTotal = Number((m.price * i.quantity).toFixed(2));
+      totalAmount += lineTotal;
+      resolvedItems.push({
+        menuItemId: m.id,
+        quantity: i.quantity,
+        unitPrice: m.price,
+        lineTotal,
+      });
+    }
+
+    if (resolvedItems.length === 0) {
+      res.status(400).json({ error: 'No valid menu items found' });
+      return;
+    }
+
+    totalAmount = Number(totalAmount.toFixed(2));
+    const yandexNet = paymentMethod === 'YANDEX' ? Number((totalAmount * 0.65).toFixed(2)) : 0;
+
+    const order = await prisma.customerOrder.create({
+      data: {
+        branchId,
+        businessDate,
+        shiftNumber,
+        paymentMethod,
+        totalAmount,
+        yandexNet,
+        note: note?.trim() || null,
+        items: {
+          create: resolvedItems,
+        },
       },
       include: {
-        saleItems: { include: { menuItem: true } },
+        items: { include: { menuItem: true } },
       },
     });
+
+    res.status(201).json({ order });
+  });
+
+  // Delete/void a POS customer order
+  router.delete('/pos-orders/:id', async (req: AuthRequest, res) => {
+    const orderId = String(req.params.id);
+    const existing = await prisma.customerOrder.findUnique({ where: { id: orderId } });
+    if (!existing || existing.branchId !== req.user!.id) {
+      res.status(404).json({ error: 'Order not found' });
+      return;
+    }
+    await prisma.customerOrder.delete({ where: { id: orderId } });
+    res.json({ ok: true });
+  });
+
+  // Check today's cashflow status for both shifts (1 & 2) + POS summaries
+  router.get('/cashflow/today', async (req: AuthRequest, res) => {
+    const today = (req.query.date as string) || new Date().toISOString().slice(0, 10);
+    const [rows, pos1, pos2] = await Promise.all([
+      prisma.dailyCashflow.findMany({
+        where: {
+          branchId: req.user!.id,
+          businessDate: today,
+        },
+        include: {
+          saleItems: { include: { menuItem: true } },
+        },
+      }),
+      getPosSummary(req.user!.id, today, 1),
+      getPosSummary(req.user!.id, today, 2),
+    ]);
 
     const shift1 = rows.find((r) => r.shiftNumber === 1) || null;
     const shift2 = rows.find((r) => r.shiftNumber === 2) || null;
@@ -139,9 +282,12 @@ export function createBranchRouter(io: SocketIOServer): Router {
         1: shift1,
         2: shift2,
       },
+      posSummary: {
+        1: pos1.summary,
+        2: pos2.summary,
+      },
       canSubmitShift1: !shift1 || shift1.reopenApproved,
       canSubmitShift2: !shift2 || shift2.reopenApproved,
-      // Backward compatibility fields
       submitted: Boolean(shift1 && shift2),
       canSubmit: !shift1 || shift1.reopenApproved || !shift2 || shift2.reopenApproved,
     });

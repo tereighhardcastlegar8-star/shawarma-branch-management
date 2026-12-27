@@ -25,6 +25,7 @@ class _CashflowScreenState extends State<CashflowScreen> {
   bool _canSubmitShift2 = true;
   List<dynamic> _menuItems = [];
   final Map<String, int> _saleQuantities = {};
+  Map<String, dynamic> _posSummaryMap = {};
 
   bool _loading = true;
   bool _submitting = false;
@@ -33,6 +34,27 @@ class _CashflowScreenState extends State<CashflowScreen> {
   void initState() {
     super.initState();
     _loadData();
+  }
+
+  void _applyPosSummary(int shift) {
+    final pos = _posSummaryMap['$shift'] as Map<String, dynamic>?;
+    if (pos == null) return;
+    final cardTotal = (pos['cardTotal'] as num?)?.toDouble() ?? 0;
+    final yandexGross = (pos['yandexGross'] as num?)?.toDouble() ?? 0;
+    final cashTotal = (pos['cashTotal'] as num?)?.toDouble() ?? 0;
+    final itemQtys = (pos['itemQuantities'] as Map<String, dynamic>?) ?? {};
+
+    setState(() {
+      if (cardTotal > 0) _cardCtrl.text = cardTotal.toStringAsFixed(2);
+      if (yandexGross > 0) _yandexCtrl.text = yandexGross.toStringAsFixed(2);
+      if (cashTotal > 0 && _cashBefore == 0 && _cashAfter == 0) {
+        _cashAfterCtrl.text = cashTotal.toStringAsFixed(2);
+      }
+      _saleQuantities.clear();
+      itemQtys.forEach((k, v) {
+        _saleQuantities[k] = (v as num).toInt();
+      });
+    });
   }
 
   Future<void> _loadData() async {
@@ -51,8 +73,10 @@ class _CashflowScreenState extends State<CashflowScreen> {
         if (!_canSubmitShift1 && _canSubmitShift2) {
           _shiftNumber = 2;
         }
+        _posSummaryMap = (todayRes['posSummary'] as Map<String, dynamic>?) ?? {};
         _menuItems = menuRes;
       });
+      _applyPosSummary(_shiftNumber);
     } catch (_) {} finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -164,9 +188,18 @@ class _CashflowScreenState extends State<CashflowScreen> {
                 ),
               ],
               selected: {_shiftNumber},
-              onSelectionChanged: (val) => setState(() => _shiftNumber = val.first),
+              onSelectionChanged: (val) {
+                setState(() => _shiftNumber = val.first);
+                _applyPosSummary(_shiftNumber);
+              },
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _loadData,
+              icon: const Icon(Icons.sync, size: 18),
+              label: Text(s.get('syncFromPos')),
+            ),
+            const SizedBox(height: 10),
 
             if (!_canSubmitCurrent)
               Container(

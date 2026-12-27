@@ -29,24 +29,26 @@ model Branch {
   isActive     Boolean          @default(true)
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
-  orders       SupplyOrder[]
-  cashflows    DailyCashflow[]
-  menuItems    BranchMenuItem[]
+  orders         SupplyOrder[]
+  cashflows      DailyCashflow[]
+  menuItems      BranchMenuItem[]
+  customerOrders CustomerOrder[]
 }
 
 model BranchMenuItem {
-  id        String           @id @default(uuid())
-  branchId  String           @map("branch_id")
-  branch    Branch           @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  nameRu    String           @map("name_ru")
-  nameAr    String           @map("name_ar")
-  nameEn    String           @map("name_en")
-  price     Float            @default(0)
-  isActive  Boolean          @default(true) @map("is_active")
-  sortOrder Int              @default(0) @map("sort_order")
-  createdAt DateTime         @default(now()) @map("created_at")
-  updatedAt DateTime         @updatedAt @map("updated_at")
-  saleItems ShiftSaleItem[]
+  id                 String              @id @default(uuid())
+  branchId           String              @map("branch_id")
+  branch             Branch              @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  nameRu             String              @map("name_ru")
+  nameAr             String              @map("name_ar")
+  nameEn             String              @map("name_en")
+  price              Float               @default(0)
+  isActive           Boolean             @default(true) @map("is_active")
+  sortOrder          Int                 @default(0) @map("sort_order")
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
+  saleItems          ShiftSaleItem[]
+  customerOrderItems CustomerOrderItem[]
 
   @@index([branchId, isActive])
   @@map("branch_menu_items")
@@ -146,6 +148,43 @@ model ShiftSaleItem {
 
   @@index([cashflowId])
   @@map("shift_sale_items")
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  YANDEX
+}
+
+model CustomerOrder {
+  id            String              @id @default(uuid())
+  branchId      String              @map("branch_id")
+  branch        Branch              @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  businessDate  String              @map("business_date")
+  shiftNumber   Int                 @default(1) @map("shift_number")
+  paymentMethod PaymentMethod       @default(CASH) @map("payment_method")
+  totalAmount   Float               @default(0) @map("total_amount")
+  yandexNet     Float               @default(0) @map("yandex_net")
+  note          String?
+  createdAt     DateTime            @default(now()) @map("created_at")
+  items         CustomerOrderItem[]
+
+  @@index([branchId, businessDate, shiftNumber])
+  @@map("customer_orders")
+}
+
+model CustomerOrderItem {
+  id              String         @id @default(uuid())
+  customerOrderId String         @map("customer_order_id")
+  customerOrder   CustomerOrder  @relation(fields: [customerOrderId], references: [id], onDelete: Cascade)
+  menuItemId      String         @map("menu_item_id")
+  menuItem        BranchMenuItem @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
+  quantity        Int
+  unitPrice       Float          @map("unit_price")
+  lineTotal       Float          @map("line_total")
+
+  @@index([customerOrderId])
+  @@map("customer_order_items")
 }
 
 model SystemSetting {

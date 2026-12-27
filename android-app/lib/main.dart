@@ -3,6 +3,7 @@ import 'api_service.dart';
 import 'l10n.dart';
 import 'screens/login_screen.dart';
 import 'screens/supply_orders_screen.dart';
+import 'screens/pos_menu_screen.dart';
 import 'screens/cashflow_screen.dart';
 
 void main() async {
@@ -93,6 +94,7 @@ class _ShawarmaBranchAppState extends State<ShawarmaBranchApp> {
                 index: _tabIndex,
                 children: [
                   SupplyOrdersScreen(api: widget.api, lang: _lang),
+                  PosMenuScreen(api: widget.api, lang: _lang),
                   CashflowScreen(api: widget.api, lang: _lang),
                 ],
               ),
@@ -101,6 +103,7 @@ class _ShawarmaBranchAppState extends State<ShawarmaBranchApp> {
                 onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
                 destinations: [
                   NavigationDestination(icon: const Icon(Icons.shopping_basket_outlined), label: s.get('supplyOrders')),
+                  NavigationDestination(icon: const Icon(Icons.restaurant_menu), label: s.get('posMenu')),
                   NavigationDestination(icon: const Icon(Icons.point_of_sale_outlined), label: s.get('dailyCashflow')),
                 ],
               ),
