@@ -366,11 +366,23 @@ export function createBranchRouter(io: SocketIOServer): Router {
       return;
     }
 
-    // Cash sales (Наличный): either explicit cashAmount or derived from cashAfter - cashBefore
+    const posData = await getPosSummary(branchId, businessDate, shiftNumber);
+
+    // Cash sales (Наличный): authoritative from POS cash orders when POS orders exist
     const effectiveCash =
-      parsed.data.cashAmount !== undefined
-        ? Number(parsed.data.cashAmount.toFixed(2))
-        : Number((cashAfterShift - cashBeforeShift).toFixed(2));
+      posData.summary.orderCount > 0
+        ? posData.summary.cashTotal
+        : parsed.data.cashAmount !== undefined
+          ? Number(parsed.data.cashAmount.toFixed(2))
+          : Number((cashAfterShift - cashBeforeShift).toFixed(2));
+
+    const effectiveSaleItems =
+      posData.summary.orderCount > 0
+        ? Object.entries(posData.summary.itemQuantities).map(([menuItemId, quantity]) => ({
+            menuItemId,
+            quantity,
+          }))
+        : saleItems;
 
     // Expected cash in register: morning + cash sales - expenses - refund
     const expectedCashInDrawer = Number(
@@ -390,14 +402,14 @@ export function createBranchRouter(io: SocketIOServer): Router {
       lineTotal: number;
     }> = [];
 
-    if (saleItems.length > 0) {
-      const menuIds = saleItems.map((s) => s.menuItemId);
+    if (effectiveSaleItems.length > 0) {
+      const menuIds = effectiveSaleItems.map((s) => s.menuItemId);
       const dbMenuItems = await prisma.branchMenuItem.findMany({
         where: { id: { in: menuIds }, branchId },
       });
       const menuMap = new Map(dbMenuItems.map((m) => [m.id, m]));
 
-      for (const s of saleItems) {
+      for (const s of effectiveSaleItems) {
         const item = menuMap.get(s.menuItemId);
         if (item) {
           const lineTotal = Number((item.price * s.quantity).toFixed(2));

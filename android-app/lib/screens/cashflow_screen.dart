@@ -49,7 +49,7 @@ class _CashflowScreenState extends State<CashflowScreen> {
     setState(() {
       if (cardTotal > 0) _cardCtrl.text = cardTotal.toStringAsFixed(2);
       if (yandexGross > 0) _yandexCtrl.text = yandexGross.toStringAsFixed(2);
-      if (cashTotal > 0) _cashSalesCtrl.text = cashTotal.toStringAsFixed(2);
+      _cashSalesCtrl.text = cashTotal.toStringAsFixed(2);
       _saleQuantities.clear();
       itemQtys.forEach((k, v) {
         _saleQuantities[k] = (v as num).toInt();
@@ -245,30 +245,23 @@ class _CashflowScreenState extends State<CashflowScreen> {
                           child: Text(s.get('noMenuItems'), style: TextStyle(color: Colors.grey.shade600)),
                         )
                       ]
-                    : _menuItems.map((m) {
-                        final item = m as Map<String, dynamic>;
-                        final id = item['id'] as String;
-                        final price = (item['price'] as num).toDouble();
-                        final qty = _saleQuantities[id] ?? 0;
-                        return ListTile(
-                          title: Text(_localizedMenuName(item), style: const TextStyle(fontWeight: FontWeight.w600)),
-                          subtitle: Text('${price.toStringAsFixed(2)}'),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                onPressed: () => setState(() => _saleQuantities[id] = (qty - 1).clamp(0, 9999)),
-                                icon: const Icon(Icons.remove_circle_outline, color: Colors.red),
-                              ),
-                              Text('$qty', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                              IconButton(
-                                onPressed: () => setState(() => _saleQuantities[id] = qty + 1),
-                                icon: const Icon(Icons.add_circle_outline, color: Colors.green),
-                              ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
+                    : _menuItems
+                        .where((m) => (_saleQuantities[m['id']] ?? 0) > 0)
+                        .map((m) {
+                          final item = m as Map<String, dynamic>;
+                          final id = item['id'] as String;
+                          final price = (item['price'] as num).toDouble();
+                          final qty = _saleQuantities[id] ?? 0;
+                          return ListTile(
+                            title: Text(_localizedMenuName(item), style: const TextStyle(fontWeight: FontWeight.w600)),
+                            subtitle: Text('${price.toStringAsFixed(2)} × $qty'),
+                            trailing: Text(
+                              (price * qty).toStringAsFixed(2),
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                            ),
+                          );
+                        })
+                        .toList(),
               ),
             ),
             const SizedBox(height: 14),
@@ -334,11 +327,12 @@ class _CashflowScreenState extends State<CashflowScreen> {
                 Expanded(
                   child: TextField(
                     controller: _cashSalesCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    onChanged: (_) => setState(() {}),
+                    readOnly: true,
                     decoration: InputDecoration(
-                      labelText: s.get('cashSales'),
-                      prefixIcon: const Icon(Icons.payments_outlined, color: Colors.green),
+                      labelText: '${s.get('cashSales')} 🔒',
+                      filled: true,
+                      fillColor: Colors.grey.shade100,
+                      prefixIcon: const Icon(Icons.lock_outline, color: Colors.green),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
