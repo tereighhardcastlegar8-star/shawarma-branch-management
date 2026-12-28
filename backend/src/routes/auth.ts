@@ -29,11 +29,12 @@ router.post('/admin/login', async (req, res) => {
     id: admin.id,
     role: 'admin',
     username: admin.username,
+    isHidden: admin.isHidden,
   });
 
   res.json({
     token,
-    user: { id: admin.id, username: admin.username, role: 'admin' },
+    user: { id: admin.id, username: admin.username, role: 'admin', isHidden: admin.isHidden },
   });
 });
 

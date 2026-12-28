@@ -6,6 +6,7 @@ export interface AuthPayload {
   role: 'admin' | 'branch';
   username: string;
   branchName?: string;
+  isHidden?: boolean;
 }
 
 export interface AuthRequest extends Request {

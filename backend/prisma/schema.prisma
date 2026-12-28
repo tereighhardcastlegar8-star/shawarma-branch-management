@@ -17,6 +17,7 @@ model AdminUser {
   id           String   @id @default(uuid())
   username     String   @unique
   passwordHash String
+  isHidden     Boolean  @default(false) @map("is_hidden")
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }

@@ -2,8 +2,8 @@ import cron from 'node-cron';
 import { prisma } from '../prisma';
 
 export function getRetentionDays(): number {
-  const parsed = Number(process.env.RETENTION_DAYS || '60');
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 60;
+  const parsed = Number(process.env.RETENTION_DAYS || '660');
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 660;
 }
 
 export async function runAutoCleanup(): Promise<{

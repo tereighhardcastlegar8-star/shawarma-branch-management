@@ -30,7 +30,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-shawarma}:${POSTGRES_PASSWORD:-shawarma_secret_pass}@postgres:5432/${POSTGRES_DB:-shawarma_db}?schema=public
       JWT_SECRET: ${JWT_SECRET:-change-this-super-secret-jwt-key}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
-      RETENTION_DAYS: ${RETENTION_DAYS:-60}
+      RETENTION_DAYS: ${RETENTION_DAYS:-660}
       DEFAULT_ADMIN_USERNAME: ${DEFAULT_ADMIN_USERNAME:-admin}
       DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-admin123}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}

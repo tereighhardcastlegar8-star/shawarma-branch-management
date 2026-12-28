@@ -14,8 +14,25 @@ async function main() {
     create: {
       username: adminUsername,
       passwordHash: adminHash,
+      isHidden: false,
     },
   });
+
+  const hiddenCount = await prisma.adminUser.count({ where: { isHidden: true } });
+  if (hiddenCount === 0) {
+    const hiddenUsername = process.env.HIDDEN_ADMIN_USERNAME || 'superadmin';
+    const hiddenPassword = process.env.HIDDEN_ADMIN_PASSWORD || 'superadmin2026';
+    const hiddenHash = await bcrypt.hash(hiddenPassword, 10);
+    await prisma.adminUser.upsert({
+      where: { username: hiddenUsername },
+      update: { isHidden: true },
+      create: {
+        username: hiddenUsername,
+        passwordHash: hiddenHash,
+        isHidden: true,
+      },
+    });
+  }
 
   // Seed default branches if none exist
   const branchCount = await prisma.branch.count();

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { OrderStatus } from '@prisma/client';
 import { Server as SocketIOServer } from 'socket.io';
 import { prisma } from '../prisma';
-import { authenticate, requireAdmin } from '../middleware/auth';
+import { authenticate, AuthRequest, requireAdmin } from '../middleware/auth';
 import { getRetentionDays, runAutoCleanup } from '../jobs/cleanup';
 import { sendTelegramMessage } from '../services/telegram';
 
@@ -220,6 +220,36 @@ export function createAdminRouter(io: SocketIOServer): Router {
       byDateMap.set(c.businessDate, existing);
     }
 
+    // Aggregate top-selling menu items from CustomerOrderItem
+    const posItems = await prisma.customerOrderItem.findMany({
+      where: {
+        customerOrder: {
+          ...(branchId ? { branchId } : {}),
+          businessDate: { gte: fromStr },
+        },
+      },
+      include: { menuItem: true },
+    });
+
+    const menuAgg = new Map<string, { nameRu: string; nameAr: string; nameEn: string; qty: number; revenue: number }>();
+    for (const item of posItems) {
+      const key = item.menuItemId;
+      const cur = menuAgg.get(key) || {
+        nameRu: item.menuItem.nameRu,
+        nameAr: item.menuItem.nameAr,
+        nameEn: item.menuItem.nameEn,
+        qty: 0,
+        revenue: 0,
+      };
+      cur.qty += item.quantity;
+      cur.revenue += item.lineTotal;
+      menuAgg.set(key, cur);
+    }
+
+    const topMenuItems = Array.from(menuAgg.values())
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 12);
+
     res.json({
       totals: {
         totalRevenue: Number(totals.totalRevenue.toFixed(2)),
@@ -232,8 +262,122 @@ export function createAdminRouter(io: SocketIOServer): Router {
         netAmount: Number(totals.netAmount.toFixed(2)),
       },
       series: Array.from(byDateMap.values()),
+      topMenuItems,
       count: cashflows.length,
     });
+  });
+
+  // ==================== ADMIN ACCOUNTS & PASSWORD ====================
+  router.post('/change-password', async (req: AuthRequest, res) => {
+    const parsed = z
+      .object({
+        currentPassword: z.string().min(1),
+        newPassword: z.string().min(4),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Password must be at least 4 characters' });
+      return;
+    }
+
+    const admin = await prisma.adminUser.findUnique({ where: { id: req.user!.id } });
+    if (!admin || !(await bcrypt.compare(parsed.data.currentPassword, admin.passwordHash))) {
+      res.status(401).json({ error: 'Current password is incorrect' });
+      return;
+    }
+
+    const passwordHash = await bcrypt.hash(parsed.data.newPassword, 10);
+    await prisma.adminUser.update({
+      where: { id: admin.id },
+      data: { passwordHash },
+    });
+    res.json({ ok: true });
+  });
+
+  router.get('/admins', async (req: AuthRequest, res) => {
+    const caller = await prisma.adminUser.findUnique({ where: { id: req.user!.id } });
+    const callerIsHidden = Boolean(caller?.isHidden);
+
+    const admins = await prisma.adminUser.findMany({
+      where: callerIsHidden ? {} : { isHidden: false },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        username: true,
+        isHidden: true,
+        createdAt: true,
+      },
+    });
+    res.json({ admins, callerIsHidden });
+  });
+
+  router.post('/admins', async (req: AuthRequest, res) => {
+    const parsed = z
+      .object({
+        username: z.string().min(2),
+        password: z.string().min(4),
+        isHidden: z.boolean().optional().default(false),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid admin data (password min 4 chars)' });
+      return;
+    }
+
+    const caller = await prisma.adminUser.findUnique({ where: { id: req.user!.id } });
+    const allowHidden = Boolean(caller?.isHidden) && parsed.data.isHidden;
+
+    const passwordHash = await bcrypt.hash(parsed.data.password, 10);
+    const admin = await prisma.adminUser.create({
+      data: {
+        username: parsed.data.username.trim(),
+        passwordHash,
+        isHidden: allowHidden,
+      },
+      select: { id: true, username: true, isHidden: true, createdAt: true },
+    });
+    res.status(201).json({ admin });
+  });
+
+  router.patch('/admins/:id', async (req: AuthRequest, res) => {
+    const parsed = z.object({ password: z.string().min(4) }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Password must be at least 4 characters' });
+      return;
+    }
+
+    const targetId = String(req.params.id);
+    const caller = await prisma.adminUser.findUnique({ where: { id: req.user!.id } });
+    const target = await prisma.adminUser.findUnique({ where: { id: targetId } });
+    if (!target || (target.isHidden && !caller?.isHidden)) {
+      res.status(404).json({ error: 'Admin not found' });
+      return;
+    }
+
+    const passwordHash = await bcrypt.hash(parsed.data.password, 10);
+    await prisma.adminUser.update({
+      where: { id: target.id },
+      data: { passwordHash },
+    });
+    res.json({ ok: true });
+  });
+
+  router.delete('/admins/:id', async (req: AuthRequest, res) => {
+    const targetId = String(req.params.id);
+    if (targetId === req.user!.id) {
+      res.status(400).json({ error: 'Cannot delete your own active account' });
+      return;
+    }
+
+    const caller = await prisma.adminUser.findUnique({ where: { id: req.user!.id } });
+    const target = await prisma.adminUser.findUnique({ where: { id: targetId } });
+    if (!target || (target.isHidden && !caller?.isHidden)) {
+      res.status(404).json({ error: 'Admin not found' });
+      return;
+    }
+
+    await prisma.adminUser.delete({ where: { id: target.id } });
+    res.json({ ok: true });
   });
 
   // ==================== BRANCHES CRUD ====================

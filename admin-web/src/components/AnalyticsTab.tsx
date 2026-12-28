@@ -58,6 +58,13 @@ interface AnalyticsResponse {
     total: number;
     net: number;
   }>;
+  topMenuItems?: Array<{
+    nameRu: string;
+    nameAr: string;
+    nameEn: string;
+    qty: number;
+    revenue: number;
+  }>;
 }
 
 export const AnalyticsTab: React.FC<Props> = ({ lang, branches }) => {
@@ -216,6 +223,29 @@ export const AnalyticsTab: React.FC<Props> = ({ lang, branches }) => {
               </PieChart>
             </ResponsiveContainer>
           </div>
+        </div>
+      </div>
+
+      {/* Menu Sales Chart (غراف المبيعات) */}
+      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <h3 className="font-bold text-slate-800 mb-4">{t.salesChart}</h3>
+        <div className="h-72">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={(analytics?.topMenuItems || []).map((m) => ({
+                name: lang === 'ar' ? m.nameAr : lang === 'ru' ? m.nameRu : m.nameEn,
+                revenue: Number(m.revenue.toFixed(2)),
+                qty: m.qty,
+              }))}
+            >
+              <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+              <YAxis tick={{ fontSize: 11 }} />
+              <Tooltip />
+              <Legend />
+              <Bar dataKey="revenue" name={t.menuSalesTotal} fill="#9333ea" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="qty" name={t.itemsCount} fill="#10b981" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
         </div>
       </div>
 
