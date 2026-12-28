@@ -13,7 +13,11 @@ export interface AuthRequest extends Request {
   user?: AuthPayload;
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-in-production';
+const envSecret = process.env.JWT_SECRET;
+if (process.env.NODE_ENV === 'production' && !envSecret) {
+  throw new Error('FATAL: JWT_SECRET environment variable must be set in production');
+}
+export const JWT_SECRET = envSecret || 'dev-secret-change-in-production';
 
 export function signToken(payload: AuthPayload): string {
   return jwt.sign(payload, JWT_SECRET, { expiresIn: '30d' });

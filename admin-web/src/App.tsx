@@ -45,7 +45,9 @@ export function App() {
     loadInitialData().catch(console.error);
 
     const socketUrl = import.meta.env.VITE_API_URL || window.location.origin;
-    const socket = io(socketUrl);
+    const socket = io(socketUrl, {
+      auth: { token: getToken() },
+    });
     socket.on('connect', () => setSocketConnected(true));
     socket.on('disconnect', () => setSocketConnected(false));
     socket.on('order:created', (newOrder: SupplyOrder) => {
