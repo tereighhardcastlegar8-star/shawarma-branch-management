@@ -99,16 +99,16 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
       setBUser('');
       setBPass('');
       onRefreshBranches();
-      notify('ok', '✅ Branch saved');
+      notify('ok', '✅ Филиал сохранён');
     } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Failed to save branch');
+      notify('err', err instanceof Error ? err.message : 'Ошибка сохранения филиала');
     }
   };
 
   const updateBranchPassword = async (id: string) => {
     const pw = branchPasswords[id];
     if (!pw || pw.length < 4) {
-      notify('err', 'Password must be at least 4 characters');
+      notify('err', 'Пароль должен быть не менее 4 символов');
       return;
     }
     try {
@@ -117,9 +117,9 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
         body: JSON.stringify({ password: pw }),
       });
       setBranchPasswords((prev) => ({ ...prev, [id]: '' }));
-      notify('ok', '✅ Password updated');
+      notify('ok', '✅ Пароль обновлён');
     } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Failed to update password');
+      notify('err', err instanceof Error ? err.message : 'Ошибка обновления пароля');
     }
   };
 
@@ -130,9 +130,9 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
         body: JSON.stringify({ isActive: !b.isActive }),
       });
       onRefreshBranches();
-      notify('ok', '✅ Updated');
+      notify('ok', '✅ Обновлено');
     } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Failed');
+      notify('err', err instanceof Error ? err.message : 'Ошибка');
     }
   };
 
@@ -140,16 +140,16 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
     try {
       await apiFetch(`/api/admin/branches/${id}`, { method: 'DELETE' });
       onRefreshBranches();
-      notify('ok', '✅ Deleted');
+      notify('ok', '✅ Удалено');
     } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Failed to delete');
+      notify('err', err instanceof Error ? err.message : 'Ошибка удаления');
     }
   };
 
   const addMenuItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedBranchId) {
-      notify('err', 'Please select a branch first');
+      notify('err', 'Выберите филиал');
       return;
     }
     try {
@@ -157,8 +157,8 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
         method: 'POST',
         body: JSON.stringify({
           nameRu: mRu,
-          nameAr: mAr,
-          nameEn: mEn || mRu,
+          nameAr: mRu,
+          nameEn: mRu,
           price: Number(mPrice) || 0,
         }),
       });
@@ -167,16 +167,16 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
       setMEn('');
       setMPrice('');
       await loadBranchMenu(selectedBranchId);
-      notify('ok', '✅ Menu item added');
+      notify('ok', '✅ Блюдо добавлено');
     } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Failed to add menu item');
+      notify('err', err instanceof Error ? err.message : 'Ошибка добавления блюда');
     }
   };
 
   const updateMenuPrice = async (id: string) => {
     const price = Number(menuPrices[id]);
     if (Number.isNaN(price) || price < 0) {
-      notify('err', 'Invalid price');
+      notify('err', 'Некорректная цена');
       return;
     }
     try {
@@ -185,9 +185,9 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
         body: JSON.stringify({ price }),
       });
       await loadBranchMenu(selectedBranchId);
-      notify('ok', '✅ Price saved');
+      notify('ok', '✅ Цена сохранена');
     } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Failed to save price');
+      notify('err', err instanceof Error ? err.message : 'Ошибка сохранения цены');
     }
   };
 
@@ -198,9 +198,9 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
         body: JSON.stringify({ isActive: !item.isActive }),
       });
       await loadBranchMenu(selectedBranchId);
-      notify('ok', '✅ Updated');
+      notify('ok', '✅ Обновлено');
     } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Failed');
+      notify('err', err instanceof Error ? err.message : 'Ошибка');
     }
   };
 
@@ -208,9 +208,9 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
     try {
       await apiFetch(`/api/admin/menu/${id}`, { method: 'DELETE' });
       await loadBranchMenu(selectedBranchId);
-      notify('ok', '✅ Deleted');
+      notify('ok', '✅ Удалено');
     } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Failed to delete');
+      notify('err', err instanceof Error ? err.message : 'Ошибка удаления');
     }
   };
 
@@ -221,13 +221,13 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
         method: 'POST',
         body: JSON.stringify({
           categoryId: pCat,
-          nameAr: pAr,
+          nameAr: pRu,
           nameRu: pRu,
-          nameEn: pEn || pRu,
-          defaultQty: Number(pQty) || 1,
-          unitAr: pUnitAr,
+          nameEn: pRu,
+          defaultQty: Number(pQty) || 0,
+          unitAr: pUnitRu,
           unitRu: pUnitRu,
-          unitEn: 'pcs',
+          unitEn: pUnitRu,
           icon: pIcon || '📦',
         }),
       });
@@ -235,16 +235,16 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
       setPRu('');
       setPEn('');
       await loadCatalog();
-      notify('ok', '✅ Product added');
+      notify('ok', '✅ Товар добавлен');
     } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Failed to add product');
+      notify('err', err instanceof Error ? err.message : 'Ошибка добавления товара');
     }
   };
 
   const updateProductQty = async (id: string) => {
     const defaultQty = Number(productQtys[id]);
     if (Number.isNaN(defaultQty) || defaultQty < 0) {
-      notify('err', 'Quantity cannot be negative');
+      notify('err', 'Количество не может быть отрицательным');
       return;
     }
     try {
@@ -253,9 +253,9 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
         body: JSON.stringify({ defaultQty }),
       });
       await loadCatalog();
-      notify('ok', '✅ Quantity saved');
+      notify('ok', '✅ Количество сохранено');
     } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Failed to update quantity');
+      notify('err', err instanceof Error ? err.message : 'Ошибка обновления количества');
     }
   };
 
@@ -263,9 +263,9 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
     try {
       await apiFetch(`/api/admin/products/${id}`, { method: 'DELETE' });
       await loadCatalog();
-      notify('ok', '✅ Deleted');
+      notify('ok', '✅ Удалено');
     } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Failed to delete');
+      notify('err', err instanceof Error ? err.message : 'Ошибка удаления');
     }
   };
 
@@ -386,26 +386,13 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
           </select>
         </div>
 
-        <form onSubmit={addMenuItem} className="grid grid-cols-1 md:grid-cols-5 gap-3">
+        <form onSubmit={addMenuItem} className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <input
-            placeholder={t.productNameRu}
+            placeholder="Название блюда"
             value={mRu}
             onChange={(e) => setMRu(e.target.value)}
             className="px-3 py-2 rounded-lg border border-slate-300 text-sm"
             required
-          />
-          <input
-            placeholder={t.productNameAr}
-            value={mAr}
-            onChange={(e) => setMAr(e.target.value)}
-            className="px-3 py-2 rounded-lg border border-slate-300 text-sm"
-            required
-          />
-          <input
-            placeholder={t.productNameEn}
-            value={mEn}
-            onChange={(e) => setMEn(e.target.value)}
-            className="px-3 py-2 rounded-lg border border-slate-300 text-sm"
           />
           <input
             type="number"
@@ -427,12 +414,7 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
         <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
           {menuItems.map((m) => (
             <div key={m.id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-sm">
-              <div>
-                <div className="font-semibold text-slate-900">{getMenuName(m)}</div>
-                <div className="text-xs text-slate-400">
-                  {m.nameRu} / {m.nameAr}
-                </div>
-              </div>
+              <div className="font-semibold text-slate-900">{getMenuName(m)}</div>
               <div className="flex items-center gap-2">
                 <input
                   type="number"
@@ -469,7 +451,7 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
       {/* Supply Products Section */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
         <h3 className="font-bold text-lg text-slate-900">{t.addProduct}</h3>
-        <form onSubmit={addProduct} className="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <form onSubmit={addProduct} className="grid grid-cols-1 md:grid-cols-5 gap-3">
           <select
             value={pCat}
             onChange={(e) => setPCat(e.target.value)}
@@ -481,12 +463,9 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
               </option>
             ))}
           </select>
-          <input placeholder={t.productNameRu} value={pRu} onChange={(e) => setPRu(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-300 text-sm" required />
-          <input placeholder={t.productNameAr} value={pAr} onChange={(e) => setPAr(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-300 text-sm" required />
-          <input placeholder={t.productNameEn} value={pEn} onChange={(e) => setPEn(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          <input placeholder="Название товара" value={pRu} onChange={(e) => setPRu(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-300 text-sm" required />
           <input type="number" step="0.5" placeholder={t.defaultQty} value={pQty} onChange={(e) => setPQty(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
-          <input placeholder={t.unitRu} value={pUnitRu} onChange={(e) => setPUnitRu(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
-          <input placeholder={t.unitAr} value={pUnitAr} onChange={(e) => setPUnitAr(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          <input placeholder="Ед. изм. (кг / шт)" value={pUnitRu} onChange={(e) => setPUnitRu(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-300 text-sm" />
           <div className="flex gap-2">
             <input placeholder={t.icon} value={pIcon} onChange={(e) => setPIcon(e.target.value)} className="w-16 px-3 py-2 rounded-lg border border-slate-300 text-sm text-center" />
             <button type="submit" className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-sm font-medium">

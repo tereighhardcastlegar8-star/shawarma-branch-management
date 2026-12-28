@@ -10,35 +10,27 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final api = ApiService();
   await api.init();
-  final lang = await api.getSavedLang();
-  runApp(ShawarmaBranchApp(api: api, initialLang: lang));
+  runApp(ShawarmaBranchApp(api: api));
 }
 
 class ShawarmaBranchApp extends StatefulWidget {
   final ApiService api;
-  final String initialLang;
 
-  const ShawarmaBranchApp({super.key, required this.api, required this.initialLang});
+  const ShawarmaBranchApp({super.key, required this.api});
 
   @override
   State<ShawarmaBranchApp> createState() => _ShawarmaBranchAppState();
 }
 
 class _ShawarmaBranchAppState extends State<ShawarmaBranchApp> {
-  late String _lang;
+  static const String _lang = 'ru';
   late bool _loggedIn;
   int _tabIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    _lang = widget.initialLang;
     _loggedIn = widget.api.token != null;
-  }
-
-  void _setLang(String newLang) {
-    setState(() => _lang = newLang);
-    widget.api.saveLang(newLang);
   }
 
   @override
@@ -54,7 +46,7 @@ class _ShawarmaBranchAppState extends State<ShawarmaBranchApp> {
       ),
       builder: (context, child) {
         return Directionality(
-          textDirection: s.isRtl ? TextDirection.rtl : TextDirection.ltr,
+          textDirection: TextDirection.ltr,
           child: child!,
         );
       },
@@ -62,7 +54,6 @@ class _ShawarmaBranchAppState extends State<ShawarmaBranchApp> {
           ? LoginScreen(
               api: widget.api,
               lang: _lang,
-              onLangChanged: _setLang,
               onLoginSuccess: () => setState(() => _loggedIn = true),
             )
           : Scaffold(
@@ -71,15 +62,6 @@ class _ShawarmaBranchAppState extends State<ShawarmaBranchApp> {
                 backgroundColor: Colors.orange.shade700,
                 foregroundColor: Colors.white,
                 actions: [
-                  PopupMenuButton<String>(
-                    icon: const Icon(Icons.language),
-                    onSelected: _setLang,
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'ar', child: Text('العربية (AR)')),
-                      PopupMenuItem(value: 'ru', child: Text('Русский (RU)')),
-                      PopupMenuItem(value: 'en', child: Text('English (EN)')),
-                    ],
-                  ),
                   IconButton(
                     icon: const Icon(Icons.logout),
                     tooltip: s.get('logout'),

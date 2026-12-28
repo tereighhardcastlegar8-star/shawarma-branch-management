@@ -82,18 +82,18 @@ export const SettingsStorageTab: React.FC<Props> = ({ lang }) => {
         method: 'PUT',
         body: JSON.stringify({ telegram_bot_token: token, telegram_chat_id: chatId }),
       });
-      showOk('Saved!');
+      showOk('Сохранено!');
     } catch (err) {
-      showErr(err instanceof Error ? err.message : 'Failed');
+      showErr(err instanceof Error ? err.message : 'Ошибка');
     }
   };
 
   const testTelegram = async () => {
     try {
       await apiFetch('/api/admin/settings/test-telegram', { method: 'POST' });
-      showOk('Test message sent!');
+      showOk('Тестовое сообщение отправлено!');
     } catch (err) {
-      showErr(err instanceof Error ? err.message : 'Failed');
+      showErr(err instanceof Error ? err.message : 'Ошибка');
     }
   };
 
@@ -111,9 +111,9 @@ export const SettingsStorageTab: React.FC<Props> = ({ lang }) => {
       });
       setCurrentPassword('');
       setNewPassword('');
-      showOk('Password updated!');
+      showOk('Пароль обновлён!');
     } catch (err) {
-      showErr(err instanceof Error ? err.message : 'Failed to change password');
+      showErr(err instanceof Error ? err.message : 'Ошибка смены пароля');
     }
   };
 
@@ -132,16 +132,16 @@ export const SettingsStorageTab: React.FC<Props> = ({ lang }) => {
       setNewAdminPass('');
       setNewAdminHidden(false);
       await loadAll();
-      showOk('Admin created!');
+      showOk('Админ создан!');
     } catch (err) {
-      showErr(err instanceof Error ? err.message : 'Failed to create admin');
+      showErr(err instanceof Error ? err.message : 'Ошибка создания админа');
     }
   };
 
   const resetAdminPassword = async (id: string) => {
     const pw = adminPasswords[id];
     if (!pw || pw.length < 4) {
-      showErr('Password must be at least 4 characters');
+      showErr('Пароль должен быть не менее 4 символов');
       return;
     }
     try {
@@ -150,9 +150,9 @@ export const SettingsStorageTab: React.FC<Props> = ({ lang }) => {
         body: JSON.stringify({ password: pw }),
       });
       setAdminPasswords((prev) => ({ ...prev, [id]: '' }));
-      showOk('Admin password updated!');
+      showOk('Пароль админа обновлён!');
     } catch (err) {
-      showErr(err instanceof Error ? err.message : 'Failed');
+      showErr(err instanceof Error ? err.message : 'Ошибка');
     }
   };
 
@@ -160,9 +160,9 @@ export const SettingsStorageTab: React.FC<Props> = ({ lang }) => {
     try {
       await apiFetch(`/api/admin/admins/${id}`, { method: 'DELETE' });
       await loadAll();
-      showOk('Admin deleted');
+      showOk('Админ удалён');
     } catch (err) {
-      showErr(err instanceof Error ? err.message : 'Failed');
+      showErr(err instanceof Error ? err.message : 'Ошибка');
     }
   };
 
@@ -371,7 +371,7 @@ export const SettingsStorageTab: React.FC<Props> = ({ lang }) => {
                   <span className="font-semibold text-slate-900">{a.username}</span>
                   {a.isHidden && (
                     <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-purple-100 text-purple-800">
-                      Hidden
+                      Скрытый
                     </span>
                   )}
                 </div>

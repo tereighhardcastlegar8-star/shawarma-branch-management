@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
-import { ShoppingBag, BarChart3, Store, Settings, LogOut, Globe, Wifi } from 'lucide-react';
+import { ShoppingBag, BarChart3, Store, Settings, LogOut, Wifi } from 'lucide-react';
 import { Lang, translations } from './i18n';
 import { apiFetch, getToken, setToken } from './api';
 import { Branch, SupplyOrder } from './types';
@@ -12,7 +12,7 @@ import { SettingsStorageTab } from './components/SettingsStorageTab';
 type Tab = 'orders' | 'analytics' | 'branches' | 'settings';
 
 export function App() {
-  const [lang, setLang] = useState<Lang>(() => (localStorage.getItem('admin_lang') as Lang) || 'ru');
+  const lang: Lang = 'ru';
   const [authed, setAuthed] = useState<boolean>(() => Boolean(getToken()));
   const [tab, setTab] = useState<Tab>('orders');
   const [username, setUsername] = useState('');
@@ -26,10 +26,9 @@ export function App() {
   const t = translations[lang];
 
   useEffect(() => {
-    localStorage.setItem('admin_lang', lang);
-    document.documentElement.lang = lang;
-    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-  }, [lang]);
+    document.documentElement.lang = 'ru';
+    document.documentElement.dir = 'ltr';
+  }, []);
 
   const loadInitialData = async () => {
     const [oRes, bRes] = await Promise.all([
@@ -76,7 +75,7 @@ export function App() {
       setToken(res.token);
       setAuthed(true);
     } catch (err) {
-      setLoginError(err instanceof Error ? err.message : 'Login failed');
+      setLoginError(err instanceof Error ? err.message : 'Ошибка входа');
     }
   };
 
@@ -85,36 +84,16 @@ export function App() {
     setAuthed(false);
   };
 
-  const LangSwitcher = () => (
-    <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
-      <Globe className="w-4 h-4 text-slate-500 mx-1" />
-      {(['ar', 'ru', 'en'] as Lang[]).map((l) => (
-        <button
-          key={l}
-          onClick={() => setLang(l)}
-          className={`px-2 py-1 rounded text-xs font-bold uppercase ${
-            lang === l ? 'bg-white text-orange-600 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          {l}
-        </button>
-      ))}
-    </div>
-  );
-
   if (!authed) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-orange-50 to-slate-100 p-4">
         <div className="w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 p-8 space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-3xl">🥙</span>
-              <div>
-                <h1 className="font-bold text-xl text-slate-900">{t.appTitle}</h1>
-                <p className="text-xs text-slate-500">{t.adminPanel}</p>
-              </div>
+          <div className="flex items-center gap-3">
+            <span className="text-3xl">🥙</span>
+            <div>
+              <h1 className="font-bold text-xl text-slate-900">{t.appTitle}</h1>
+              <p className="text-xs text-slate-500">{t.adminPanel}</p>
             </div>
-            <LangSwitcher />
           </div>
 
           <h2 className="font-semibold text-lg text-slate-800">{t.loginTitle}</h2>
@@ -172,7 +151,6 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-3">
-            <LangSwitcher />
             <button
               onClick={handleLogout}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-medium text-slate-700"

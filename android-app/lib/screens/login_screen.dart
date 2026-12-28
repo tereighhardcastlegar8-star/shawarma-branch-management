@@ -5,14 +5,12 @@ import '../l10n.dart';
 class LoginScreen extends StatefulWidget {
   final ApiService api;
   final String lang;
-  final ValueChanged<String> onLangChanged;
   final VoidCallback onLoginSuccess;
 
   const LoginScreen({
     super.key,
     required this.api,
     required this.lang,
-    required this.onLangChanged,
     required this.onLoginSuccess,
   });
 
@@ -65,22 +63,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text('🥙', style: TextStyle(fontSize: 40)),
-                        SegmentedButton<String>(
-                          segments: const [
-                            ButtonSegment(value: 'ar', label: Text('AR')),
-                            ButtonSegment(value: 'ru', label: Text('RU')),
-                            ButtonSegment(value: 'en', label: Text('EN')),
-                          ],
-                          selected: {widget.lang},
-                          onSelectionChanged: (val) => widget.onLangChanged(val.first),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
+                    const Text('🥙', style: TextStyle(fontSize: 44)),
+                    const SizedBox(height: 12),
                     Text(s.get('appTitle'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
                     Text(s.get('loginTitle'), style: TextStyle(color: Colors.grey.shade600)),
