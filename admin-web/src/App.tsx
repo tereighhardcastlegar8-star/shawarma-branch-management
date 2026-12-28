@@ -12,7 +12,7 @@ import { SettingsStorageTab } from './components/SettingsStorageTab';
 type Tab = 'orders' | 'analytics' | 'branches' | 'settings';
 
 export function App() {
-  const [lang, setLang] = useState<Lang>(() => (localStorage.getItem('admin_lang') as Lang) || 'ar');
+  const [lang, setLang] = useState<Lang>(() => (localStorage.getItem('admin_lang') as Lang) || 'ru');
   const [authed, setAuthed] = useState<boolean>(() => Boolean(getToken()));
   const [tab, setTab] = useState<Tab>('orders');
   const [username, setUsername] = useState('');
@@ -55,6 +55,9 @@ export function App() {
     });
     socket.on('order:updated', (updated: SupplyOrder) => {
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+    });
+    socket.on('order:deleted', ({ id }: { id: string }) => {
+      setOrders((prev) => prev.filter((o) => o.id !== id));
     });
 
     return () => {
@@ -213,6 +216,7 @@ export function App() {
             orders={orders}
             branches={branches}
             onOrderUpdated={(updated) => setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)))}
+            onOrderDeleted={(id) => setOrders((prev) => prev.filter((o) => o.id !== id))}
           />
         )}
         {tab === 'analytics' && <AnalyticsTab lang={lang} branches={branches} />}

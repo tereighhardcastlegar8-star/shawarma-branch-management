@@ -156,6 +156,7 @@ enum PaymentMethod {
   CASH
   CARD
   YANDEX
+  MIXED
 }
 
 model CustomerOrder {
@@ -165,6 +166,8 @@ model CustomerOrder {
   businessDate  String              @map("business_date")
   shiftNumber   Int                 @default(1) @map("shift_number")
   paymentMethod PaymentMethod       @default(CASH) @map("payment_method")
+  cashPaid      Float               @default(0) @map("cash_paid")
+  cardPaid      Float               @default(0) @map("card_paid")
   totalAmount   Float               @default(0) @map("total_amount")
   yandexNet     Float               @default(0) @map("yandex_net")
   note          String?

@@ -75,6 +75,13 @@ export function createAdminRouter(io: SocketIOServer): Router {
     res.json({ order });
   });
 
+  router.delete('/orders/:id', async (req, res) => {
+    const id = String(req.params.id);
+    await prisma.supplyOrder.delete({ where: { id } });
+    io.emit('order:deleted', { id });
+    res.json({ ok: true });
+  });
+
   // ==================== CASHFLOWS & ANALYTICS ====================
   router.get('/cashflows', async (req, res) => {
     const branchId = req.query.branchId as string | undefined;
@@ -112,6 +119,76 @@ export function createAdminRouter(io: SocketIOServer): Router {
       },
     });
     res.json({ cashflow });
+  });
+
+  router.patch('/cashflows/:id', async (req, res) => {
+    const parsed = z
+      .object({
+        cardAmount: z.number().min(0).optional(),
+        cashAmount: z.number().min(0).optional(),
+        cashBeforeShift: z.number().min(0).optional(),
+        cashAfterShift: z.number().min(0).optional(),
+        yandexGross: z.number().min(0).optional(),
+        refundAmount: z.number().min(0).optional(),
+        expensesAmount: z.number().min(0).optional(),
+        expenseReason: z.string().max(500).nullable().optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid cashflow update data' });
+      return;
+    }
+
+    const id = String(req.params.id);
+    const existing = await prisma.dailyCashflow.findUnique({ where: { id } });
+    if (!existing) {
+      res.status(404).json({ error: 'Cashflow not found' });
+      return;
+    }
+
+    const cardAmount = parsed.data.cardAmount ?? existing.cardAmount;
+    const cashAmount = parsed.data.cashAmount ?? existing.cashAmount;
+    const cashBeforeShift = parsed.data.cashBeforeShift ?? existing.cashBeforeShift;
+    const cashAfterShift = parsed.data.cashAfterShift ?? existing.cashAfterShift;
+    const yandexGross = parsed.data.yandexGross ?? existing.yandexGross;
+    const refundAmount = parsed.data.refundAmount ?? existing.refundAmount;
+    const expensesAmount = parsed.data.expensesAmount ?? existing.expensesAmount;
+    const expenseReason =
+      parsed.data.expenseReason !== undefined ? parsed.data.expenseReason : existing.expenseReason;
+
+    const yandexNet = Number((yandexGross * 0.65).toFixed(2));
+    const expectedCash = Number((cashBeforeShift + cashAmount - expensesAmount - refundAmount).toFixed(2));
+    const cashDelta = Number((cashAfterShift - expectedCash).toFixed(2));
+    const totalRevenue = Number((cardAmount + cashAmount + yandexNet - refundAmount).toFixed(2));
+    const netAmount = Number((totalRevenue - expensesAmount).toFixed(2));
+
+    const cashflow = await prisma.dailyCashflow.update({
+      where: { id },
+      data: {
+        cardAmount,
+        cashAmount,
+        cashBeforeShift,
+        cashAfterShift,
+        cashDelta,
+        yandexGross,
+        yandexNet,
+        refundAmount,
+        expensesAmount,
+        expenseReason,
+        totalRevenue,
+        netAmount,
+      },
+      include: {
+        branch: { select: { id: true, name: true, username: true } },
+        saleItems: { include: { menuItem: true } },
+      },
+    });
+    res.json({ cashflow });
+  });
+
+  router.delete('/cashflows/:id', async (req, res) => {
+    await prisma.dailyCashflow.delete({ where: { id: String(req.params.id) } });
+    res.json({ ok: true });
   });
 
   // Admin view & delete POS customer orders

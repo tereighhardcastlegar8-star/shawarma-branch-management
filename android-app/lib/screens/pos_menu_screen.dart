@@ -18,7 +18,9 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
   Map<String, dynamic> _summary = {};
   final Map<String, int> _cart = {};
   int _shiftNumber = 1;
-  String _paymentMethod = 'CASH'; // CASH | CARD | YANDEX
+  String _paymentMethod = 'CASH'; // CASH | CARD | MIXED
+  final _splitCashCtrl = TextEditingController(text: '0');
+  final _splitCardCtrl = TextEditingController(text: '0');
   bool _loading = true;
   bool _submitting = false;
 
@@ -68,6 +70,12 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
     return sum;
   }
 
+  void _initSplitDefaults() {
+    final half = (_cartTotal / 2);
+    _splitCashCtrl.text = half.toStringAsFixed(2);
+    _splitCardCtrl.text = (_cartTotal - half).toStringAsFixed(2);
+  }
+
   Future<void> _saveOrder() async {
     final s = AppStrings(widget.lang);
     final items = _cart.entries
@@ -80,14 +88,33 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
       return;
     }
 
+    double? cashPaid;
+    double? cardPaid;
+    if (_paymentMethod == 'MIXED') {
+      cashPaid = double.tryParse(_splitCashCtrl.text) ?? 0;
+      cardPaid = double.tryParse(_splitCardCtrl.text) ?? 0;
+      if ((cashPaid + cardPaid - _cartTotal).abs() > 0.05) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.get('splitMismatch')), backgroundColor: Colors.red),
+        );
+        return;
+      }
+    }
+
     setState(() => _submitting = true);
     try {
       await widget.api.submitPosOrder(
         shiftNumber: _shiftNumber,
         paymentMethod: _paymentMethod,
+        cashPaid: cashPaid,
+        cardPaid: cardPaid,
         items: items,
       );
-      setState(() => _cart.clear());
+      setState(() {
+        _cart.clear();
+        _splitCashCtrl.text = '0';
+        _splitCardCtrl.text = '0';
+      });
       await _loadAll();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -132,13 +159,23 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                         final o = _savedOrders[idx] as Map<String, dynamic>;
                         final pm = o['paymentMethod'] as String;
                         final total = (o['totalAmount'] as num).toDouble();
+                        final cPaid = (o['cashPaid'] as num?)?.toDouble() ?? 0;
+                        final cardP = (o['cardPaid'] as num?)?.toDouble() ?? 0;
+                        final pmLabel = pm == 'MIXED'
+                            ? '${s.get('paymentCash')}: ${cPaid.toStringAsFixed(0)} + ${s.get('paymentCard')}: ${cardP.toStringAsFixed(0)}'
+                            : pm == 'CARD'
+                                ? s.get('paymentCard')
+                                : s.get('paymentCash');
                         final items = (o['items'] as List<dynamic>)
                             .map((i) => '${_localizedName(i['menuItem'])} ×${i['quantity']}')
                             .join(', ');
                         return Card(
                           child: ListTile(
-                            leading: const Icon(Icons.payments_outlined, color: Colors.green),
-                            title: Text('${total.toStringAsFixed(2)} • $pm', style: const TextStyle(fontWeight: FontWeight.bold)),
+                            leading: Icon(
+                              pm == 'CARD' ? Icons.credit_card : Icons.payments_outlined,
+                              color: pm == 'CARD' ? Colors.blue : Colors.green,
+                            ),
+                            title: Text('${total.toStringAsFixed(2)} • $pmLabel', style: const TextStyle(fontWeight: FontWeight.bold)),
                             subtitle: Text(items),
                           ),
                         );
@@ -162,36 +199,32 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
         Container(
           color: Colors.white,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Column(
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: SegmentedButton<int>(
-                      segments: [
-                        ButtonSegment(value: 1, label: Text(s.get('shift1'))),
-                        ButtonSegment(value: 2, label: Text(s.get('shift2'))),
-                      ],
-                      selected: {_shiftNumber},
-                      onSelectionChanged: (v) {
-                        setState(() => _shiftNumber = v.first);
-                        _loadAll();
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  ActionChip(
-                    avatar: const Icon(Icons.receipt_long, size: 18),
-                    label: Text('${_savedOrders.length} (${(_summary['menuSalesTotal'] ?? 0).toString()})'),
-                    onPressed: _showSavedOrdersSheet,
-                  ),
-                ],
+              Expanded(
+                child: SegmentedButton<int>(
+                  segments: [
+                    ButtonSegment(value: 1, label: Text(s.get('shift1'))),
+                    ButtonSegment(value: 2, label: Text(s.get('shift2'))),
+                  ],
+                  selected: {_shiftNumber},
+                  onSelectionChanged: (v) {
+                    setState(() => _shiftNumber = v.first);
+                    _loadAll();
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              ActionChip(
+                avatar: const Icon(Icons.receipt_long, size: 18),
+                label: Text('${_savedOrders.length} (${(_summary['menuSalesTotal'] ?? 0).toString()})'),
+                onPressed: _showSavedOrdersSheet,
               ),
             ],
           ),
         ),
 
-        // Menu Grid / List
+        // Menu List
         Expanded(
           child: _menuItems.isEmpty
               ? RefreshIndicator(
@@ -244,12 +277,18 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               IconButton(
-                                onPressed: () => setState(() => _cart[id] = (qty - 1).clamp(0, 9999)),
+                                onPressed: () => setState(() {
+                                  _cart[id] = (qty - 1).clamp(0, 9999);
+                                  if (_paymentMethod == 'MIXED') _initSplitDefaults();
+                                }),
                                 icon: const Icon(Icons.remove_circle_outline, color: Colors.red),
                               ),
                               Text('$qty', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                               IconButton(
-                                onPressed: () => setState(() => _cart[id] = qty + 1),
+                                onPressed: () => setState(() {
+                                  _cart[id] = qty + 1;
+                                  if (_paymentMethod == 'MIXED') _initSplitDefaults();
+                                }),
                                 icon: const Icon(Icons.add_circle_outline, color: Colors.green),
                               ),
                             ],
@@ -261,7 +300,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                 ),
         ),
 
-        // Bottom Checkout & Save to Cashflow Bar
+        // Bottom Checkout Bar: Cash, Card, or Split (Cash + Card)
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -270,14 +309,57 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
           ),
           child: Column(
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.payments_outlined, color: Colors.green, size: 18),
-                  const SizedBox(width: 6),
-                  Text(s.get('paymentCash'), style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+              SegmentedButton<String>(
+                segments: [
+                  ButtonSegment(value: 'CASH', label: Text(s.get('paymentCash')), icon: const Icon(Icons.payments_outlined)),
+                  ButtonSegment(value: 'CARD', label: Text(s.get('paymentCard')), icon: const Icon(Icons.credit_card)),
+                  ButtonSegment(value: 'MIXED', label: Text(s.get('paymentMixed')), icon: const Icon(Icons.call_split)),
                 ],
+                selected: {_paymentMethod},
+                onSelectionChanged: (v) {
+                  setState(() {
+                    _paymentMethod = v.first;
+                    if (_paymentMethod == 'MIXED') {
+                      _initSplitDefaults();
+                    }
+                  });
+                },
               ),
+              if (_paymentMethod == 'MIXED') ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _splitCashCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (val) {
+                          final c = double.tryParse(val) ?? 0;
+                          final rem = (_cartTotal - c).clamp(0, _cartTotal);
+                          _splitCardCtrl.text = rem.toStringAsFixed(2);
+                        },
+                        decoration: InputDecoration(
+                          labelText: s.get('cashAmountInput'),
+                          isDense: true,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _splitCardCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: InputDecoration(
+                          labelText: s.get('cardAmountInput'),
+                          isDense: true,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,

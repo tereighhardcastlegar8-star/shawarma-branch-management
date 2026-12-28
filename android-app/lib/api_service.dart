@@ -21,7 +21,7 @@ class ApiService {
 
   Future<String> getSavedLang() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_langKey) ?? 'ar';
+    return prefs.getString(_langKey) ?? 'ru';
   }
 
   Future<void> saveLang(String lang) async {
@@ -150,6 +150,8 @@ class ApiService {
   Future<void> submitPosOrder({
     required int shiftNumber,
     required String paymentMethod,
+    double? cashPaid,
+    double? cardPaid,
     required List<Map<String, dynamic>> items,
     String? note,
   }) async {
@@ -159,6 +161,8 @@ class ApiService {
       body: jsonEncode({
         'shiftNumber': shiftNumber,
         'paymentMethod': paymentMethod,
+        if (cashPaid != null) 'cashPaid': cashPaid,
+        if (cardPaid != null) 'cardPaid': cardPaid,
         'items': items,
         if (note != null && note.isNotEmpty) 'note': note,
       }),

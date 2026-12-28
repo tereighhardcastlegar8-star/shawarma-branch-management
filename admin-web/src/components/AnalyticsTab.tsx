@@ -11,7 +11,7 @@ import {
   Cell,
   Legend,
 } from 'recharts';
-import { Download, Unlock, Trash2 } from 'lucide-react';
+import { Download, Unlock, Trash2, Edit3, X } from 'lucide-react';
 import { Lang, translations } from '../i18n';
 import { Branch, DailyCashflow } from '../types';
 import { apiFetch, downloadCsv } from '../api';
@@ -26,6 +26,8 @@ interface PosOrder {
   businessDate: string;
   shiftNumber: number;
   paymentMethod: string;
+  cashPaid?: number;
+  cardPaid?: number;
   totalAmount: number;
   createdAt: string;
   branch: { id: string; name: string };
@@ -74,6 +76,7 @@ export const AnalyticsTab: React.FC<Props> = ({ lang, branches }) => {
   const [analytics, setAnalytics] = useState<AnalyticsResponse | null>(null);
   const [cashflows, setCashflows] = useState<DailyCashflow[]>([]);
   const [posOrders, setPosOrders] = useState<PosOrder[]>([]);
+  const [editing, setEditing] = useState<DailyCashflow | null>(null);
 
   const loadData = async () => {
     const q = new URLSearchParams();
@@ -96,6 +99,31 @@ export const AnalyticsTab: React.FC<Props> = ({ lang, branches }) => {
 
   const handleAllowReopen = async (id: string) => {
     await apiFetch(`/api/admin/cashflows/${id}/allow-reopen`, { method: 'POST' });
+    loadData();
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing) return;
+    await apiFetch(`/api/admin/cashflows/${editing.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        cardAmount: Number(editing.cardAmount) || 0,
+        cashAmount: Number(editing.cashAmount) || 0,
+        cashBeforeShift: Number(editing.cashBeforeShift) || 0,
+        cashAfterShift: Number(editing.cashAfterShift) || 0,
+        yandexGross: Number(editing.yandexGross) || 0,
+        refundAmount: Number(editing.refundAmount) || 0,
+        expensesAmount: Number(editing.expensesAmount) || 0,
+        expenseReason: editing.expenseReason || null,
+      }),
+    });
+    setEditing(null);
+    loadData();
+  };
+
+  const handleDeleteCashflow = async (id: string) => {
+    await apiFetch(`/api/admin/cashflows/${id}`, { method: 'DELETE' });
     loadData();
   };
 
@@ -302,18 +330,34 @@ export const AnalyticsTab: React.FC<Props> = ({ lang, branches }) => {
                   <td className="p-3 font-bold">{c.totalRevenue.toFixed(2)}</td>
                   <td className="p-3 font-bold text-orange-600">{c.netAmount.toFixed(2)}</td>
                   <td className="p-3 whitespace-nowrap">
-                    {c.reopenApproved ? (
-                      <span className="text-xs px-2 py-1 rounded bg-emerald-100 text-emerald-700 font-medium">
-                        {t.reopenAllowed}
-                      </span>
-                    ) : (
+                    <div className="flex items-center gap-1">
                       <button
-                        onClick={() => handleAllowReopen(c.id)}
-                        className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700"
+                        onClick={() => setEditing({ ...c })}
+                        className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg"
+                        title="Edit"
                       >
-                        <Unlock className="w-3 h-3" /> {t.allowReopen}
+                        <Edit3 className="w-4 h-4" />
                       </button>
-                    )}
+                      <button
+                        onClick={() => handleDeleteCashflow(c.id)}
+                        className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg"
+                        title={t.delete}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                      {c.reopenApproved ? (
+                        <span className="text-xs px-2 py-1 rounded bg-emerald-100 text-emerald-700 font-medium">
+                          {t.reopenAllowed}
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => handleAllowReopen(c.id)}
+                          className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700"
+                        >
+                          <Unlock className="w-3 h-3" /> {t.allowReopen}
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -352,7 +396,14 @@ export const AnalyticsTab: React.FC<Props> = ({ lang, branches }) => {
                       .map((i) => `${lang === 'ar' ? i.menuItem.nameAr : lang === 'ru' ? i.menuItem.nameRu : i.menuItem.nameEn} ×${i.quantity}`)
                       .join(', ')}
                   </td>
-                  <td className="p-3 font-bold text-emerald-600">{o.totalAmount.toFixed(2)}</td>
+                  <td className="p-3">
+                    <div className="font-bold text-emerald-600">{o.totalAmount.toFixed(2)}</div>
+                    <div className="text-[11px] text-slate-500">
+                      {o.paymentMethod === 'MIXED'
+                        ? `${t.cashSales}: ${(o.cashPaid || 0).toFixed(0)} | ${t.cardSales}: ${(o.cardPaid || 0).toFixed(0)}`
+                        : o.paymentMethod}
+                    </div>
+                  </td>
                   <td className="p-3">
                     <button
                       onClick={() => handleDeletePosOrder(o.id)}
@@ -368,6 +419,110 @@ export const AnalyticsTab: React.FC<Props> = ({ lang, branches }) => {
           </table>
         </div>
       </div>
+
+      {/* Edit Cashflow Modal */}
+      {editing && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveEdit} className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h3 className="font-bold text-lg text-slate-900">
+                {editing.branch.name} — {editing.businessDate} ({editing.shiftNumber === 2 ? t.shift2 : t.shift1})
+              </h3>
+              <button type="button" onClick={() => setEditing(null)} className="p-1 text-slate-500 hover:text-slate-900">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <label className="space-y-1">
+                <span className="text-xs text-slate-500">{t.cardSales}</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={editing.cardAmount}
+                  onChange={(e) => setEditing({ ...editing, cardAmount: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs text-slate-500">{t.cashSales}</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={editing.cashAmount}
+                  onChange={(e) => setEditing({ ...editing, cashAmount: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs text-slate-500">{t.cashBefore}</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={editing.cashBeforeShift}
+                  onChange={(e) => setEditing({ ...editing, cashBeforeShift: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs text-slate-500">{t.cashAfter}</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={editing.cashAfterShift}
+                  onChange={(e) => setEditing({ ...editing, cashAfterShift: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs text-slate-500">{t.yandexGross}</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={editing.yandexGross}
+                  onChange={(e) => setEditing({ ...editing, yandexGross: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs text-slate-500">{t.refund}</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={editing.refundAmount || 0}
+                  onChange={(e) => setEditing({ ...editing, refundAmount: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs text-slate-500">{t.expenses}</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={editing.expensesAmount}
+                  onChange={(e) => setEditing({ ...editing, expensesAmount: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-xs text-slate-500">{t.reason}</span>
+                <input
+                  value={editing.expenseReason || ''}
+                  onChange={(e) => setEditing({ ...editing, expenseReason: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditing(null)} className="px-4 py-2 rounded-lg border border-slate-300 text-sm">
+                ✕
+              </button>
+              <button type="submit" className="px-5 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-sm font-semibold">
+                {t.save}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Printer, Download, Clock, CheckCircle2, PackageCheck } from 'lucide-react';
+import { Printer, Download, Clock, CheckCircle2, PackageCheck, Trash2 } from 'lucide-react';
 import { Lang, translations } from '../i18n';
 import { Branch, SupplyOrder } from '../types';
 import { apiFetch, downloadCsv } from '../api';
@@ -9,9 +9,10 @@ interface Props {
   orders: SupplyOrder[];
   branches: Branch[];
   onOrderUpdated: (order: SupplyOrder) => void;
+  onOrderDeleted?: (id: string) => void;
 }
 
-export const LiveOrdersTab: React.FC<Props> = ({ lang, orders, branches, onOrderUpdated }) => {
+export const LiveOrdersTab: React.FC<Props> = ({ lang, orders, branches, onOrderUpdated, onOrderDeleted }) => {
   const t = translations[lang];
   const [branchFilter, setBranchFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -28,6 +29,11 @@ export const LiveOrdersTab: React.FC<Props> = ({ lang, orders, branches, onOrder
       body: JSON.stringify({ status }),
     });
     onOrderUpdated(res.order);
+  };
+
+  const deleteOrder = async (orderId: string) => {
+    await apiFetch(`/api/admin/orders/${orderId}`, { method: 'DELETE' });
+    if (onOrderDeleted) onOrderDeleted(orderId);
   };
 
   const getProductName = (p: SupplyOrder['items'][0]['product']) =>
@@ -160,6 +166,13 @@ export const LiveOrdersTab: React.FC<Props> = ({ lang, orders, branches, onOrder
                   }`}
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" /> {t.statusDelivered}
+                </button>
+                <button
+                  onClick={() => deleteOrder(order.id)}
+                  className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 border border-slate-200"
+                  title={t.delete}
+                >
+                  <Trash2 className="w-4 h-4" />
                 </button>
               </div>
             </div>

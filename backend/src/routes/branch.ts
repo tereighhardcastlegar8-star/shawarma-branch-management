@@ -133,9 +133,14 @@ export function createBranchRouter(io: SocketIOServer): Router {
 
     for (const o of orders) {
       menuSalesTotal += o.totalAmount;
-      if (o.paymentMethod === 'CASH') cashTotal += o.totalAmount;
-      else if (o.paymentMethod === 'CARD') cardTotal += o.totalAmount;
-      else if (o.paymentMethod === 'YANDEX') {
+      if (o.paymentMethod === 'CASH') {
+        cashTotal += o.cashPaid > 0 ? o.cashPaid : o.totalAmount;
+      } else if (o.paymentMethod === 'CARD') {
+        cardTotal += o.cardPaid > 0 ? o.cardPaid : o.totalAmount;
+      } else if (o.paymentMethod === 'MIXED') {
+        cashTotal += o.cashPaid;
+        cardTotal += o.cardPaid;
+      } else if (o.paymentMethod === 'YANDEX') {
         yandexGross += o.totalAmount;
         yandexNet += o.yandexNet;
       }
@@ -170,7 +175,9 @@ export function createBranchRouter(io: SocketIOServer): Router {
   const posOrderSchema = z.object({
     businessDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     shiftNumber: z.number().int().min(1).max(2).default(1),
-    paymentMethod: z.enum(['CASH', 'CARD', 'YANDEX']).default('CASH'),
+    paymentMethod: z.enum(['CASH', 'CARD', 'YANDEX', 'MIXED']).default('CASH'),
+    cashPaid: z.number().min(0).optional(),
+    cardPaid: z.number().min(0).optional(),
     note: z.string().max(300).optional(),
     items: z
       .array(
@@ -221,6 +228,22 @@ export function createBranchRouter(io: SocketIOServer): Router {
     }
 
     totalAmount = Number(totalAmount.toFixed(2));
+
+    let cashPaid = 0;
+    let cardPaid = 0;
+    if (paymentMethod === 'CASH') {
+      cashPaid = totalAmount;
+    } else if (paymentMethod === 'CARD') {
+      cardPaid = totalAmount;
+    } else if (paymentMethod === 'MIXED') {
+      cashPaid = Number((parsed.data.cashPaid ?? 0).toFixed(2));
+      cardPaid = Number((parsed.data.cardPaid ?? 0).toFixed(2));
+      if (Math.abs(cashPaid + cardPaid - totalAmount) > 0.05) {
+        res.status(400).json({ error: 'Cash + Card must equal order total' });
+        return;
+      }
+    }
+
     const yandexNet = paymentMethod === 'YANDEX' ? Number((totalAmount * 0.65).toFixed(2)) : 0;
 
     const order = await prisma.customerOrder.create({
@@ -229,6 +252,8 @@ export function createBranchRouter(io: SocketIOServer): Router {
         businessDate,
         shiftNumber,
         paymentMethod,
+        cashPaid,
+        cardPaid,
         totalAmount,
         yandexNet,
         note: note?.trim() || null,
