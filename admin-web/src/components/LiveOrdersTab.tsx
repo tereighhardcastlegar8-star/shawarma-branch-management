@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Printer, Download, Clock, CheckCircle2, PackageCheck, Trash2 } from 'lucide-react';
+import { Printer, Download, Clock, CheckCircle2, PackageCheck, Trash2, Copy, Check } from 'lucide-react';
 import { Lang, translations } from '../i18n';
 import { Branch, SupplyOrder } from '../types';
 import { apiFetch, downloadCsv } from '../api';
@@ -16,6 +16,7 @@ export const LiveOrdersTab: React.FC<Props> = ({ lang, orders, branches, onOrder
   const t = translations[lang];
   const [branchFilter, setBranchFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const filtered = orders.filter((o) => {
     if (branchFilter && o.branchId !== branchFilter) return false;
@@ -34,6 +35,35 @@ export const LiveOrdersTab: React.FC<Props> = ({ lang, orders, branches, onOrder
   const deleteOrder = async (orderId: string) => {
     await apiFetch(`/api/admin/orders/${orderId}`, { method: 'DELETE' });
     if (onOrderDeleted) onOrderDeleted(orderId);
+  };
+
+  const copyOrderText = async (order: SupplyOrder) => {
+    const lines = order.items.map(
+      (i) => `${getProductName(i.product)} ${i.quantity}${getUnit(i.product)}${i.note ? ` (${i.note})` : ''}`
+    );
+    if (order.note) {
+      lines.push(`\n${t.note}: ${order.note}`);
+    }
+    const text = lines.join('\n');
+
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      setCopiedId(order.id);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch (err) {
+      console.error('Copy failed:', err);
+    }
   };
 
   const getProductName = (p: SupplyOrder['items'][0]['product']) =>
@@ -166,6 +196,18 @@ export const LiveOrdersTab: React.FC<Props> = ({ lang, orders, branches, onOrder
                   }`}
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" /> {t.statusDelivered}
+                </button>
+                <button
+                  onClick={() => copyOrderText(order)}
+                  className={`py-1.5 px-2.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 border ${
+                    copiedId === order.id
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                  title="Копировать список"
+                >
+                  {copiedId === order.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedId === order.id ? 'Скопировано!' : 'Копировать'}
                 </button>
                 <button
                   onClick={() => deleteOrder(order.id)}
