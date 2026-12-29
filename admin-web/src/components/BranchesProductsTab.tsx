@@ -31,6 +31,7 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
   const [mAr, setMAr] = useState('');
   const [mEn, setMEn] = useState('');
   const [mPrice, setMPrice] = useState('');
+  const [mCategory, setMCategory] = useState<'LAVASH' | 'PITA' | 'PLATE' | 'OTHER'>('LAVASH');
 
   // New supply product state
   const [pCat, setPCat] = useState('');
@@ -160,6 +161,7 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
           nameAr: mRu,
           nameEn: mRu,
           price: Number(mPrice) || 0,
+          category: mCategory,
         }),
       });
       setMRu('');
@@ -170,6 +172,19 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
       notify('ok', '✅ Блюдо добавлено');
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'Ошибка добавления блюда');
+    }
+  };
+
+  const updateMenuCategory = async (id: string, category: string) => {
+    try {
+      await apiFetch(`/api/admin/menu/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ category }),
+      });
+      await loadBranchMenu(selectedBranchId);
+      notify('ok', '✅ Группа обновлена');
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Ошибка обновления группы');
     }
   };
 
@@ -386,7 +401,7 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
           </select>
         </div>
 
-        <form onSubmit={addMenuItem} className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <form onSubmit={addMenuItem} className="grid grid-cols-1 md:grid-cols-4 gap-3">
           <input
             placeholder="Название блюда"
             value={mRu}
@@ -394,6 +409,16 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
             className="px-3 py-2 rounded-lg border border-slate-300 text-sm"
             required
           />
+          <select
+            value={mCategory}
+            onChange={(e) => setMCategory(e.target.value as 'LAVASH' | 'PITA' | 'PLATE' | 'OTHER')}
+            className="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+          >
+            <option value="LAVASH">Лаваш</option>
+            <option value="PITA">Пита</option>
+            <option value="PLATE">Тарелка</option>
+            <option value="OTHER">Другое</option>
+          </select>
           <input
             type="number"
             step="0.5"
@@ -415,7 +440,17 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
           {menuItems.map((m) => (
             <div key={m.id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-sm">
               <div className="font-semibold text-slate-900">{getMenuName(m)}</div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={m.category || 'LAVASH'}
+                  onChange={(e) => updateMenuCategory(m.id, e.target.value)}
+                  className="px-2 py-1 rounded border border-slate-300 text-xs bg-white"
+                >
+                  <option value="LAVASH">Лаваш</option>
+                  <option value="PITA">Пита</option>
+                  <option value="PLATE">Тарелка</option>
+                  <option value="OTHER">Другое</option>
+                </select>
                 <input
                   type="number"
                   step="0.5"

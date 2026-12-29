@@ -547,6 +547,7 @@ export function createAdminRouter(io: SocketIOServer): Router {
         nameAr: z.string().min(1),
         nameEn: z.string().min(1),
         price: z.number().min(0),
+        category: z.enum(['LAVASH', 'PITA', 'PLATE', 'OTHER']).optional().default('LAVASH'),
         isActive: z.boolean().optional().default(true),
         sortOrder: z.number().int().optional().default(0),
       })
@@ -563,6 +564,7 @@ export function createAdminRouter(io: SocketIOServer): Router {
         nameAr: parsed.data.nameAr.trim(),
         nameEn: parsed.data.nameEn.trim(),
         price: parsed.data.price,
+        category: parsed.data.category,
         isActive: parsed.data.isActive,
         sortOrder: parsed.data.sortOrder,
       },
@@ -577,6 +579,7 @@ export function createAdminRouter(io: SocketIOServer): Router {
         nameAr: z.string().min(1).optional(),
         nameEn: z.string().min(1).optional(),
         price: z.number().min(0).optional(),
+        category: z.enum(['LAVASH', 'PITA', 'PLATE', 'OTHER']).optional(),
         isActive: z.boolean().optional(),
         sortOrder: z.number().int().optional(),
       })

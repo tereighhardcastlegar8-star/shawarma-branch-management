@@ -18,6 +18,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
   Map<String, dynamic> _summary = {};
   final Map<String, int> _cart = {};
   int _shiftNumber = 1;
+  String _selectedCategory = 'LAVASH'; // LAVASH | PITA | PLATE | OTHER
   String _paymentMethod = 'CASH'; // CASH | CARD | MIXED
   final _splitCashCtrl = TextEditingController(text: '0');
   final _splitCardCtrl = TextEditingController(text: '0');
@@ -56,6 +57,41 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
     if (widget.lang == 'ar') return item['nameAr'] ?? '';
     if (widget.lang == 'ru') return item['nameRu'] ?? '';
     return item['nameEn'] ?? '';
+  }
+
+  String _resolveCategory(Map<String, dynamic> item) {
+    final raw = item['category']?.toString().toUpperCase();
+    if (raw == 'LAVASH' || raw == 'PITA' || raw == 'PLATE' || raw == 'OTHER') {
+      return raw!;
+    }
+    final name = (item['nameRu'] ?? '').toString().toLowerCase();
+    if (name.contains('пит')) return 'PITA';
+    if (name.contains('тарел')) return 'PLATE';
+    return 'LAVASH';
+  }
+
+  int _categoryCartCount(String category) {
+    int count = 0;
+    for (final m in _menuItems) {
+      final item = m as Map<String, dynamic>;
+      if (_resolveCategory(item) == category) {
+        count += _cart[item['id']] ?? 0;
+      }
+    }
+    return count;
+  }
+
+  String _categoryEmoji(String category) {
+    switch (category) {
+      case 'PITA':
+        return '🥙';
+      case 'PLATE':
+        return '🍽️';
+      case 'OTHER':
+        return '📦';
+      default:
+        return '🌯';
+    }
   }
 
   double get _cartTotal {
@@ -193,6 +229,18 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
     final s = AppStrings(widget.lang);
     if (_loading) return const Center(child: CircularProgressIndicator());
 
+    final filteredItems = _menuItems
+        .where((m) => _resolveCategory(m as Map<String, dynamic>) == _selectedCategory)
+        .toList();
+    final hasOther = _menuItems.any((m) => _resolveCategory(m as Map<String, dynamic>) == 'OTHER');
+
+    final categories = <Map<String, String>>[
+      {'id': 'LAVASH', 'label': 'Лаваш', 'emoji': '🌯'},
+      {'id': 'PITA', 'label': 'Пита', 'emoji': '🥙'},
+      {'id': 'PLATE', 'label': 'Тарелка', 'emoji': '🍽️'},
+      if (hasOther) {'id': 'OTHER', 'label': 'Другое', 'emoji': '📦'},
+    ];
+
     return Column(
       children: [
         // Top Shift + Saved Orders Summary Bar
@@ -224,15 +272,67 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
           ),
         ),
 
+        // Fast Category Group Selector: Лаваш | Пита | Тарелка
+        Container(
+          color: Colors.orange.shade50,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            children: categories.map((cat) {
+              final id = cat['id']!;
+              final isSelected = _selectedCategory == id;
+              final count = _categoryCartCount(id);
+              return Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: InkWell(
+                    onTap: () => setState(() => _selectedCategory = id),
+                    borderRadius: BorderRadius.circular(12),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+                      decoration: BoxDecoration(
+                        color: isSelected ? Colors.orange.shade700 : Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected ? Colors.orange.shade800 : Colors.orange.shade200,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(cat['emoji']!, style: const TextStyle(fontSize: 16)),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              count > 0 ? '${cat['label']!} ($count)' : cat['label']!,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: isSelected ? Colors.white : Colors.orange.shade900,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+
         // Menu List
         Expanded(
-          child: _menuItems.isEmpty
+          child: filteredItems.isEmpty
               ? RefreshIndicator(
                   onRefresh: _loadAll,
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     children: [
-                      const SizedBox(height: 120),
+                      const SizedBox(height: 100),
                       Center(
                         child: Column(
                           children: [
@@ -253,12 +353,13 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                   onRefresh: _loadAll,
                   child: ListView.builder(
                     padding: const EdgeInsets.all(12),
-                    itemCount: _menuItems.length,
+                    itemCount: filteredItems.length,
                     itemBuilder: (_, idx) {
-                      final item = _menuItems[idx] as Map<String, dynamic>;
+                      final item = filteredItems[idx] as Map<String, dynamic>;
                       final id = item['id'] as String;
                       final price = (item['price'] as num).toDouble();
                       final qty = _cart[id] ?? 0;
+                      final emoji = _categoryEmoji(_resolveCategory(item));
 
                       return Card(
                         margin: const EdgeInsets.only(bottom: 10),
@@ -266,32 +367,39 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                           borderRadius: BorderRadius.circular(14),
                           side: BorderSide(color: qty > 0 ? Colors.orange.shade400 : Colors.grey.shade200),
                         ),
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: Colors.orange.shade50,
-                            child: const Text('🥙', style: TextStyle(fontSize: 22)),
-                          ),
-                          title: Text(_localizedName(item), style: const TextStyle(fontWeight: FontWeight.bold)),
-                          subtitle: Text('${price.toStringAsFixed(2)}', style: TextStyle(color: Colors.orange.shade800, fontWeight: FontWeight.w600)),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                onPressed: () => setState(() {
-                                  _cart[id] = (qty - 1).clamp(0, 9999);
-                                  if (_paymentMethod == 'MIXED') _initSplitDefaults();
-                                }),
-                                icon: const Icon(Icons.remove_circle_outline, color: Colors.red),
-                              ),
-                              Text('$qty', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                              IconButton(
-                                onPressed: () => setState(() {
-                                  _cart[id] = qty + 1;
-                                  if (_paymentMethod == 'MIXED') _initSplitDefaults();
-                                }),
-                                icon: const Icon(Icons.add_circle_outline, color: Colors.green),
-                              ),
-                            ],
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => setState(() {
+                            _cart[id] = qty + 1;
+                            if (_paymentMethod == 'MIXED') _initSplitDefaults();
+                          }),
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: Colors.orange.shade50,
+                              child: Text(emoji, style: const TextStyle(fontSize: 22)),
+                            ),
+                            title: Text(_localizedName(item), style: const TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: Text('${price.toStringAsFixed(2)}', style: TextStyle(color: Colors.orange.shade800, fontWeight: FontWeight.w600)),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  onPressed: () => setState(() {
+                                    _cart[id] = (qty - 1).clamp(0, 9999);
+                                    if (_paymentMethod == 'MIXED') _initSplitDefaults();
+                                  }),
+                                  icon: const Icon(Icons.remove_circle_outline, color: Colors.red),
+                                ),
+                                Text('$qty', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                                IconButton(
+                                  onPressed: () => setState(() {
+                                    _cart[id] = qty + 1;
+                                    if (_paymentMethod == 'MIXED') _initSplitDefaults();
+                                  }),
+                                  icon: const Icon(Icons.add_circle_outline, color: Colors.green),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       );
@@ -311,9 +419,21 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
             children: [
               SegmentedButton<String>(
                 segments: [
-                  ButtonSegment(value: 'CASH', label: Text(s.get('paymentCash')), icon: const Icon(Icons.payments_outlined)),
-                  ButtonSegment(value: 'CARD', label: Text(s.get('paymentCard')), icon: const Icon(Icons.credit_card)),
-                  ButtonSegment(value: 'MIXED', label: Text(s.get('paymentMixed')), icon: const Icon(Icons.call_split)),
+                  ButtonSegment(
+                    value: 'CASH',
+                    label: Text(s.get('paymentCash'), style: const TextStyle(fontSize: 12), softWrap: false),
+                    icon: const Icon(Icons.payments_outlined, size: 18),
+                  ),
+                  ButtonSegment(
+                    value: 'CARD',
+                    label: Text(s.get('paymentCard'), style: const TextStyle(fontSize: 12), softWrap: false),
+                    icon: const Icon(Icons.credit_card, size: 18),
+                  ),
+                  ButtonSegment(
+                    value: 'MIXED',
+                    label: Text(s.get('paymentMixed'), style: const TextStyle(fontSize: 12), softWrap: false),
+                    icon: const Icon(Icons.call_split, size: 18),
+                  ),
                 ],
                 selected: {_paymentMethod},
                 onSelectionChanged: (v) {

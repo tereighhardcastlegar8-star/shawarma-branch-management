@@ -13,6 +13,7 @@ export interface BranchMenuItem {
   nameAr: string;
   nameEn: string;
   price: number;
+  category?: 'LAVASH' | 'PITA' | 'PLATE' | 'OTHER';
   isActive: boolean;
   sortOrder: number;
 }
