@@ -855,5 +855,81 @@ export function createAdminRouter(io: SocketIOServer): Router {
     res.send(csvContent);
   });
 
+  // ==================== DAILY TASKS CRUD ====================
+  router.get('/tasks', async (req, res) => {
+    const today = (req.query.date as string) || new Date().toISOString().slice(0, 10);
+    const tasks = await prisma.dailyTask.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: {
+        branch: { select: { id: true, name: true } },
+        completions: {
+          where: { businessDate: today },
+          include: { branch: { select: { id: true, name: true } } },
+        },
+      },
+    });
+    res.json({ businessDate: today, tasks });
+  });
+
+  router.post('/tasks', async (req, res) => {
+    const parsed = z
+      .object({
+        title: z.string().min(1).max(200),
+        description: z.string().max(500).optional(),
+        branchId: z.string().uuid().nullable().optional(),
+        reminderIntervalMinutes: z.number().int().min(1).max(240).default(15),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid task data' });
+      return;
+    }
+
+    const task = await prisma.dailyTask.create({
+      data: {
+        title: parsed.data.title.trim(),
+        description: parsed.data.description?.trim() || null,
+        branchId: parsed.data.branchId || null,
+        reminderIntervalMinutes: parsed.data.reminderIntervalMinutes,
+      },
+      include: {
+        branch: { select: { id: true, name: true } },
+        completions: true,
+      },
+    });
+    res.status(201).json({ task });
+  });
+
+  router.patch('/tasks/:id', async (req, res) => {
+    const parsed = z
+      .object({
+        title: z.string().min(1).max(200).optional(),
+        description: z.string().max(500).nullable().optional(),
+        branchId: z.string().uuid().nullable().optional(),
+        reminderIntervalMinutes: z.number().int().min(1).max(240).optional(),
+        isActive: z.boolean().optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid task update' });
+      return;
+    }
+
+    const task = await prisma.dailyTask.update({
+      where: { id: String(req.params.id) },
+      data: parsed.data,
+      include: {
+        branch: { select: { id: true, name: true } },
+        completions: true,
+      },
+    });
+    res.json({ task });
+  });
+
+  router.delete('/tasks/:id', async (req, res) => {
+    await prisma.dailyTask.delete({ where: { id: String(req.params.id) } });
+    res.json({ ok: true });
+  });
+
   return router;
 }

@@ -62,6 +62,15 @@ class AppStrings {
     'cardAmountInput': 'Картой',
     'splitMismatch': 'Сумма наличных и карты должна равняться итогу',
     'syncFromPos': 'Заполнить из заказов кассы',
+    'tasks': 'Задачи',
+    'dailyTasks': 'Ежедневные задачи',
+    'completeTask': 'Выполнено ✓',
+    'taskCompleted': 'Выполнено',
+    'pendingTasksAlert': 'Невыполненные задачи:',
+    'noTasks': 'На сегодня задач нет',
+    'completedAt': 'Выполнено в',
+    'reminderEvery': 'Напоминание каждые',
+    'minutesShort': 'мин.',
   };
 
   String get(String key) => _ru[key] ?? key;

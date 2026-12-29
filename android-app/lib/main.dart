@@ -5,6 +5,7 @@ import 'screens/login_screen.dart';
 import 'screens/supply_orders_screen.dart';
 import 'screens/pos_menu_screen.dart';
 import 'screens/cashflow_screen.dart';
+import 'screens/tasks_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,6 +27,7 @@ class _ShawarmaBranchAppState extends State<ShawarmaBranchApp> {
   static const String _lang = 'ru';
   late bool _loggedIn;
   int _tabIndex = 0;
+  int _pendingTasksCount = 0;
 
   @override
   void initState() {
@@ -72,12 +74,54 @@ class _ShawarmaBranchAppState extends State<ShawarmaBranchApp> {
                   ),
                 ],
               ),
-              body: IndexedStack(
-                index: _tabIndex,
+              body: Column(
                 children: [
-                  SupplyOrdersScreen(api: widget.api, lang: _lang),
-                  PosMenuScreen(api: widget.api, lang: _lang),
-                  CashflowScreen(api: widget.api, lang: _lang),
+                  if (_pendingTasksCount > 0 && _tabIndex != 3)
+                    Material(
+                      color: Colors.red.shade600,
+                      child: InkWell(
+                        onTap: () => setState(() => _tabIndex = 3),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.notifications_active, color: Colors.white, size: 20),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '${s.get('pendingTasksAlert')} $_pendingTasksCount',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                              const Icon(Icons.arrow_forward_ios, color: Colors.white, size: 14),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  Expanded(
+                    child: IndexedStack(
+                      index: _tabIndex,
+                      children: [
+                        SupplyOrdersScreen(api: widget.api, lang: _lang),
+                        PosMenuScreen(api: widget.api, lang: _lang),
+                        CashflowScreen(api: widget.api, lang: _lang),
+                        TasksScreen(
+                          api: widget.api,
+                          lang: _lang,
+                          onPendingCountChanged: (count) {
+                            if (mounted && _pendingTasksCount != count) {
+                              setState(() => _pendingTasksCount = count);
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
               bottomNavigationBar: NavigationBar(
@@ -87,6 +131,14 @@ class _ShawarmaBranchAppState extends State<ShawarmaBranchApp> {
                   NavigationDestination(icon: const Icon(Icons.shopping_basket_outlined), label: s.get('supplyOrders')),
                   NavigationDestination(icon: const Icon(Icons.restaurant_menu), label: s.get('posMenu')),
                   NavigationDestination(icon: const Icon(Icons.point_of_sale_outlined), label: s.get('dailyCashflow')),
+                  NavigationDestination(
+                    icon: Badge(
+                      isLabelVisible: _pendingTasksCount > 0,
+                      label: Text('$_pendingTasksCount'),
+                      child: const Icon(Icons.task_alt),
+                    ),
+                    label: s.get('tasks'),
+                  ),
                 ],
               ),
             ),

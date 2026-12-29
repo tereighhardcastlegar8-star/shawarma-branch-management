@@ -180,4 +180,25 @@ class ApiService {
     );
     if (res.statusCode != 200) throw Exception('Failed to delete order');
   }
+
+  Future<Map<String, dynamic>> fetchTodayTasks() async {
+    final res = await http.get(
+      Uri.parse('$baseUrl/api/branch/tasks/today'),
+      headers: _headers,
+    );
+    if (res.statusCode != 200) throw Exception('Failed to load daily tasks');
+    return jsonDecode(res.body);
+  }
+
+  Future<void> completeTask(String taskId) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/api/branch/tasks/$taskId/complete'),
+      headers: _headers,
+      body: jsonEncode({}),
+    );
+    if (res.statusCode != 201 && res.statusCode != 200) {
+      final data = jsonDecode(res.body);
+      throw Exception(data['error'] ?? 'Failed to complete task');
+    }
+  }
 }

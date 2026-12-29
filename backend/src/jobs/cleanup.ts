@@ -16,7 +16,7 @@ export async function runAutoCleanup(): Promise<{
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - retentionDays);
 
-  const [ordersRes, cashflowsRes, posRes, logsRes] = await prisma.$transaction([
+  const [ordersRes, cashflowsRes, posRes, taskCompRes, logsRes] = await prisma.$transaction([
     prisma.supplyOrder.deleteMany({
       where: { createdAt: { lt: cutoff } },
     }),
@@ -25,6 +25,9 @@ export async function runAutoCleanup(): Promise<{
     }),
     prisma.customerOrder.deleteMany({
       where: { createdAt: { lt: cutoff } },
+    }),
+    prisma.dailyTaskCompletion.deleteMany({
+      where: { completedAt: { lt: cutoff } },
     }),
     prisma.auditLog.deleteMany({
       where: { createdAt: { lt: cutoff } },

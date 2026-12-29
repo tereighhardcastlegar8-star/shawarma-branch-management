@@ -549,5 +549,85 @@ export function createBranchRouter(io: SocketIOServer): Router {
     res.status(201).json({ cashflow });
   });
 
+  // ==================== DAILY TASKS ====================
+  router.get('/tasks/today', async (req: AuthRequest, res) => {
+    const today = (req.query.date as string) || new Date().toISOString().slice(0, 10);
+    const branchId = req.user!.id;
+
+    const tasks = await prisma.dailyTask.findMany({
+      where: {
+        isActive: true,
+        OR: [{ branchId: null }, { branchId }],
+      },
+      orderBy: { createdAt: 'asc' },
+      include: {
+        completions: {
+          where: { branchId, businessDate: today },
+        },
+      },
+    });
+
+    const formatted = tasks.map((t) => ({
+      id: t.id,
+      title: t.title,
+      description: t.description,
+      reminderIntervalMinutes: t.reminderIntervalMinutes,
+      completedToday: t.completions.length > 0,
+      completedAt: t.completions[0]?.completedAt || null,
+    }));
+
+    res.json({ businessDate: today, tasks: formatted });
+  });
+
+  router.post('/tasks/:id/complete', async (req: AuthRequest, res) => {
+    const taskId = String(req.params.id);
+    const branchId = req.user!.id;
+    const today = new Date().toISOString().slice(0, 10);
+
+    const task = await prisma.dailyTask.findUnique({ where: { id: taskId } });
+    if (!task || !task.isActive || (task.branchId && task.branchId !== branchId)) {
+      res.status(404).json({ error: 'Task not found' });
+      return;
+    }
+
+    const completion = await prisma.dailyTaskCompletion.upsert({
+      where: {
+        taskId_branchId_businessDate: {
+          taskId,
+          branchId,
+          businessDate: today,
+        },
+      },
+      update: {},
+      create: {
+        taskId,
+        branchId,
+        businessDate: today,
+      },
+      include: {
+        branch: { select: { id: true, name: true } },
+        task: { select: { id: true, title: true } },
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        action: 'TASK_COMPLETED',
+        details: `Branch ${completion.branch.name} completed task "${completion.task.title}" on ${today}`,
+      },
+    });
+
+    io.emit('task:completed', completion);
+
+    const tgText =
+      `✅ <b>Задача выполнена</b>\n` +
+      `🏪 <b>Филиал:</b> ${completion.branch.name}\n` +
+      `📋 <b>Задача:</b> ${completion.task.title}\n` +
+      `📅 ${today}`;
+    sendTelegramMessage(tgText).catch(() => {});
+
+    res.status(201).json({ completion });
+  });
+
   return router;
 }

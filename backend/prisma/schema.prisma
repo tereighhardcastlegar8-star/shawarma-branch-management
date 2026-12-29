@@ -32,8 +32,10 @@ model Branch {
   updatedAt    DateTime         @updatedAt
   orders         SupplyOrder[]
   cashflows      DailyCashflow[]
-  menuItems      BranchMenuItem[]
-  customerOrders CustomerOrder[]
+  menuItems       BranchMenuItem[]
+  customerOrders  CustomerOrder[]
+  dailyTasks      DailyTask[]
+  taskCompletions DailyTaskCompletion[]
 }
 
 model BranchMenuItem {
@@ -205,4 +207,34 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+model DailyTask {
+  id                      String                @id @default(uuid())
+  branchId                String?               @map("branch_id")
+  branch                  Branch?               @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  title                   String
+  description             String?
+  reminderIntervalMinutes Int                   @default(15) @map("reminder_interval_minutes")
+  isActive                Boolean               @default(true) @map("is_active")
+  createdAt               DateTime              @default(now()) @map("created_at")
+  updatedAt               DateTime              @updatedAt @map("updated_at")
+  completions             DailyTaskCompletion[]
+
+  @@index([branchId, isActive])
+  @@map("daily_tasks")
+}
+
+model DailyTaskCompletion {
+  id           String    @id @default(uuid())
+  taskId       String    @map("task_id")
+  task         DailyTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  branchId     String    @map("branch_id")
+  branch       Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  businessDate String    @map("business_date")
+  completedAt  DateTime  @default(now()) @map("completed_at")
+
+  @@unique([taskId, branchId, businessDate])
+  @@index([businessDate])
+  @@map("daily_task_completions")
 }

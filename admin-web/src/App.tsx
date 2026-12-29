@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
-import { ShoppingBag, BarChart3, Store, Settings, LogOut, Wifi } from 'lucide-react';
+import { ShoppingBag, BarChart3, Store, Settings, LogOut, Wifi, CheckSquare } from 'lucide-react';
 import { Lang, translations } from './i18n';
 import { apiFetch, getToken, setToken } from './api';
 import { Branch, SupplyOrder } from './types';
@@ -8,8 +8,9 @@ import { LiveOrdersTab } from './components/LiveOrdersTab';
 import { AnalyticsTab } from './components/AnalyticsTab';
 import { BranchesProductsTab } from './components/BranchesProductsTab';
 import { SettingsStorageTab } from './components/SettingsStorageTab';
+import { TasksTab } from './components/TasksTab';
 
-type Tab = 'orders' | 'analytics' | 'branches' | 'settings';
+type Tab = 'orders' | 'analytics' | 'tasks' | 'branches' | 'settings';
 
 export function App() {
   const lang: Lang = 'ru';
@@ -164,6 +165,7 @@ export function App() {
           {[
             { id: 'orders', label: t.liveOrders, icon: ShoppingBag },
             { id: 'analytics', label: t.analytics, icon: BarChart3 },
+            { id: 'tasks', label: 'Задачи', icon: CheckSquare },
             { id: 'branches', label: t.branchesProducts, icon: Store },
             { id: 'settings', label: t.settingsStorage, icon: Settings },
           ].map((item) => {
@@ -198,6 +200,7 @@ export function App() {
           />
         )}
         {tab === 'analytics' && <AnalyticsTab lang={lang} branches={branches} />}
+        {tab === 'tasks' && <TasksTab branches={branches} />}
         {tab === 'branches' && (
           <BranchesProductsTab
             lang={lang}
