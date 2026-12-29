@@ -61,12 +61,27 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
 
   String _resolveCategory(Map<String, dynamic> item) {
     final raw = item['category']?.toString().toUpperCase();
-    if (raw == 'LAVASH' || raw == 'PITA' || raw == 'PLATE' || raw == 'OTHER') {
+    if (raw == 'LAVASH' ||
+        raw == 'PITA' ||
+        raw == 'PLATE' ||
+        raw == 'DRINKS' ||
+        raw == 'ADDONS' ||
+        raw == 'OTHER') {
       return raw!;
     }
     final name = (item['nameRu'] ?? '').toString().toLowerCase();
     if (name.contains('пит')) return 'PITA';
     if (name.contains('тарел')) return 'PLATE';
+    if (name.contains('кола') ||
+        name.contains('фанта') ||
+        name.contains('чай') ||
+        name.contains('кофе') ||
+        name.contains('вода') ||
+        name.contains('сок') ||
+        name.contains('напит')) {
+      return 'DRINKS';
+    }
+    if (name.contains('добав')) return 'ADDONS';
     return 'LAVASH';
   }
 
@@ -87,6 +102,10 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
         return '🥙';
       case 'PLATE':
         return '🍽️';
+      case 'DRINKS':
+        return '🥤';
+      case 'ADDONS':
+        return '🧀';
       case 'OTHER':
         return '📦';
       default:
@@ -238,6 +257,8 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
       {'id': 'LAVASH', 'label': 'Лаваш', 'emoji': '🌯'},
       {'id': 'PITA', 'label': 'Пита', 'emoji': '🥙'},
       {'id': 'PLATE', 'label': 'Тарелка', 'emoji': '🍽️'},
+      {'id': 'DRINKS', 'label': 'Напитки', 'emoji': '🥤'},
+      {'id': 'ADDONS', 'label': 'Добавки', 'emoji': '🧀'},
       if (hasOther) {'id': 'OTHER', 'label': 'Другое', 'emoji': '📦'},
     ];
 
@@ -272,24 +293,26 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
           ),
         ),
 
-        // Fast Category Group Selector: Лаваш | Пита | Тарелка
+        // Fast Category Group Selector: Лаваш | Пита | Тарелка | Напитки | Добавки
         Container(
+          width: double.infinity,
           color: Colors.orange.shade50,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Row(
-            children: categories.map((cat) {
-              final id = cat['id']!;
-              final isSelected = _selectedCategory == id;
-              final count = _categoryCartCount(id);
-              return Expanded(
-                child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: categories.map((cat) {
+                final id = cat['id']!;
+                final isSelected = _selectedCategory == id;
+                final count = _categoryCartCount(id);
+                return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: InkWell(
                     onTap: () => setState(() => _selectedCategory = id),
                     borderRadius: BorderRadius.circular(12),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 150),
-                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
                       decoration: BoxDecoration(
                         color: isSelected ? Colors.orange.shade700 : Colors.white,
                         borderRadius: BorderRadius.circular(12),
@@ -299,28 +322,25 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                         ),
                       ),
                       child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(cat['emoji']!, style: const TextStyle(fontSize: 16)),
-                          const SizedBox(width: 5),
-                          Flexible(
-                            child: Text(
-                              count > 0 ? '${cat['label']!} ($count)' : cat['label']!,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: isSelected ? Colors.white : Colors.orange.shade900,
-                              ),
+                          const SizedBox(width: 6),
+                          Text(
+                            count > 0 ? '${cat['label']!} ($count)' : cat['label']!,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: isSelected ? Colors.white : Colors.orange.shade900,
                             ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                ),
-              );
-            }).toList(),
+                );
+              }).toList(),
+            ),
           ),
         ),
 

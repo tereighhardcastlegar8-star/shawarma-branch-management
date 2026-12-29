@@ -76,6 +76,26 @@ class _ShawarmaBranchAppState extends State<ShawarmaBranchApp> {
               ),
               body: Column(
                 children: [
+                  Container(
+                    width: double.infinity,
+                    color: const Color(0xFF1F2937),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.fiber_manual_record, color: Colors.redAccent, size: 14),
+                        SizedBox(width: 6),
+                        Text(
+                          'Ведётся постоянная запись экрана',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   if (_pendingTasksCount > 0 && _tabIndex != 3)
                     Material(
                       color: Colors.red.shade600,

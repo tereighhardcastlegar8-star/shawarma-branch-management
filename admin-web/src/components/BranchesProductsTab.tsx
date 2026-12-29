@@ -31,7 +31,7 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
   const [mAr, setMAr] = useState('');
   const [mEn, setMEn] = useState('');
   const [mPrice, setMPrice] = useState('');
-  const [mCategory, setMCategory] = useState<'LAVASH' | 'PITA' | 'PLATE' | 'OTHER'>('LAVASH');
+  const [mCategory, setMCategory] = useState<'LAVASH' | 'PITA' | 'PLATE' | 'DRINKS' | 'ADDONS' | 'OTHER'>('LAVASH');
 
   // New supply product state
   const [pCat, setPCat] = useState('');
@@ -411,12 +411,14 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
           />
           <select
             value={mCategory}
-            onChange={(e) => setMCategory(e.target.value as 'LAVASH' | 'PITA' | 'PLATE' | 'OTHER')}
+            onChange={(e) => setMCategory(e.target.value as 'LAVASH' | 'PITA' | 'PLATE' | 'DRINKS' | 'ADDONS' | 'OTHER')}
             className="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
           >
             <option value="LAVASH">Лаваш</option>
             <option value="PITA">Пита</option>
             <option value="PLATE">Тарелка</option>
+            <option value="DRINKS">Напитки</option>
+            <option value="ADDONS">Добавки</option>
             <option value="OTHER">Другое</option>
           </select>
           <input
@@ -449,6 +451,8 @@ export const BranchesProductsTab: React.FC<Props> = ({ lang, branches, onRefresh
                   <option value="LAVASH">Лаваш</option>
                   <option value="PITA">Пита</option>
                   <option value="PLATE">Тарелка</option>
+                  <option value="DRINKS">Напитки</option>
+                  <option value="ADDONS">Добавки</option>
                   <option value="OTHER">Другое</option>
                 </select>
                 <input
